@@ -25,4 +25,23 @@ export function toReceiptItems(items) {
   });
 }
 
+/**
+ * 交貨簽收單「設備」欄的文字：類型 - 品牌 (型號)，例如 SWITCH - Cisco (N3K-C3548P-XL)。
+ * 品牌或型號本身已經寫了類型（例如 ADVA 10G-SR GBIC）就不重複加；沒有類型照舊只寫品牌型號。
+ */
+export function receiptDeviceName(item, index = 0) {
+  const brand = String(item?.brand || '').trim();
+  const model = String(item?.model || '').trim();
+  let name;
+  if (brand && model) {
+    name = model.startsWith('(') || brand.includes('(') ? `${brand} ${model}` : `${brand} (${model})`;
+  } else {
+    name = model || brand;
+  }
+  if (!name) return `品項 #${index + 1}`;
+  const type = String(item?.type || '').trim();
+  if (!type || name.toUpperCase().includes(type.toUpperCase())) return name;
+  return `${type} - ${name}`;
+}
+
 export default toReceiptItems;

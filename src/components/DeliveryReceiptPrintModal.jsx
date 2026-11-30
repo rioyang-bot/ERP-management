@@ -4,6 +4,7 @@ import html2canvas from 'html2canvas';
 import { getCompanyPresets, loadCompanyPresets, DEFAULT_BUILTIN_PRESETS } from '../utils/companyPresets';
 import { PRESET_PREF_KEYS, readPresetPreference, savePresetPreference } from '../utils/presetPreference';
 import CompanyPresetModal from './CompanyPresetModal';
+import { receiptDeviceName } from '../utils/deliveryReceiptItems';
 import logoImg from '../assets/logo.png';
 import './DeliveryReceiptPrintModal.css';
 
@@ -102,17 +103,8 @@ const DeliveryReceiptPrintModal = ({ isOpen, onClose, dnData, items = [] }) => {
     const groupedMap = new Map();
 
     (items || []).forEach((item, index) => {
-      // 產生設備顯示名稱，例如 Cisco (N3K-C3548P-XL) 或 ADVA 10G-SR GBIC
-      let devName = '';
-      if (item.brand && item.model) {
-        if (item.model.startsWith('(') || item.brand.includes('(')) {
-          devName = `${item.brand} ${item.model}`;
-        } else {
-          devName = `${item.brand} (${item.model})`;
-        }
-      } else {
-        devName = item.model || item.brand || `品項 #${index + 1}`;
-      }
+      // 產生設備顯示名稱（含類型），例如 SWITCH - Cisco (N3K-C3548P-XL) 或 ADVA 10G-SR GBIC
+      const devName = receiptDeviceName(item, index);
 
       // 群組 key：以 item_id + 維護起迄日合併
       const isDevice = item.category_name === '設備';
