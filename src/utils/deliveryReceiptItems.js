@@ -26,22 +26,20 @@ export function toReceiptItems(items) {
 }
 
 /**
- * 交貨簽收單「設備」欄的文字：類型 - 品牌 (型號)，例如 SWITCH - Cisco (N3K-C3548P-XL)。
- * 品牌或型號本身已經寫了類型（例如 ADVA 10G-SR GBIC）就不重複加；沒有類型照舊只寫品牌型號。
+ * 交貨簽收單「設備」欄的文字：廠牌 (類型-型號)，例如 Cisco (SWITCH-N3K-C3548P-XL)。
+ * 型號本身已經寫了類型（例如 ADVA 10G-SR GBIC）就不重複加；沒有類型照舊只寫廠牌 (型號)。
  */
 export function receiptDeviceName(item, index = 0) {
   const brand = String(item?.brand || '').trim();
-  const model = String(item?.model || '').trim();
-  let name;
-  if (brand && model) {
-    name = model.startsWith('(') || brand.includes('(') ? `${brand} ${model}` : `${brand} (${model})`;
-  } else {
-    name = model || brand;
-  }
-  if (!name) return `品項 #${index + 1}`;
-  const type = String(item?.type || '').trim();
-  if (!type || name.toUpperCase().includes(type.toUpperCase())) return name;
-  return `${type} - ${name}`;
+  // 舊資料有的型號自己帶括號，例如 (SYS-1029)
+  const model = String(item?.model || '').trim().replace(/^\((.*)\)$/, '$1').trim();
+  const rawType = String(item?.type || '').trim();
+  const type = rawType && !`${brand} ${model}`.toUpperCase().includes(rawType.toUpperCase()) ? rawType : '';
+  const inner = [type, model].filter(Boolean).join('-');
+  // 廠牌本身已經有括號（舊資料）就不再加一層
+  if (brand && brand.includes('(')) return [brand, inner].filter(Boolean).join(' ');
+  if (brand && inner) return `${brand} (${inner})`;
+  return brand || inner || `品項 #${index + 1}`;
 }
 
 export default toReceiptItems;

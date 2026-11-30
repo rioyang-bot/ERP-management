@@ -103,7 +103,7 @@ const DeliveryReceiptPrintModal = ({ isOpen, onClose, dnData, items = [] }) => {
     const groupedMap = new Map();
 
     (items || []).forEach((item, index) => {
-      // 產生設備顯示名稱（含類型），例如 SWITCH - Cisco (N3K-C3548P-XL) 或 ADVA 10G-SR GBIC
+      // 產生設備顯示名稱：廠牌 (類型-型號)，例如 Cisco (SWITCH-N3K-C3548P-XL)
       const devName = receiptDeviceName(item, index);
 
       // 群組 key：以 item_id + 維護起迄日合併

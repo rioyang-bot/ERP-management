@@ -5,21 +5,24 @@ import DeliveryReceiptPrintModal from '../components/DeliveryReceiptPrintModal';
 import { receiptDeviceName } from '../utils/deliveryReceiptItems';
 
 /**
- * 交貨簽收單「設備」欄要寫出類型：SWITCH - Cisco (N3K-C3548P-XL)
- * 品牌型號已經寫了類型就不重複；沒有類型照舊只寫品牌型號。
+ * 交貨簽收單「設備」欄要寫出類型：廠牌 (類型-型號)，例如 Cisco (SWITCH-N3K-C3548P-XL)
+ * 型號已經寫了類型就不重複；沒有類型照舊只寫廠牌 (型號)。
  */
 describe('設備欄文字', () => {
-  it('類型 - 品牌 (型號)', () => {
-    expect(receiptDeviceName({ type: 'SWITCH', brand: 'Cisco', model: 'N3K-C3548P-XL' })).toBe('SWITCH - Cisco (N3K-C3548P-XL)');
-    expect(receiptDeviceName({ type: 'SERVER', brand: 'SuperMicro', model: '(SYS-1029)' })).toBe('SERVER - SuperMicro (SYS-1029)');
-    expect(receiptDeviceName({ type: 'NIC', model: 'X710' })).toBe('NIC - X710');
+  it('廠牌 (類型-型號)', () => {
+    expect(receiptDeviceName({ type: 'SWITCH', brand: 'Cisco', model: 'N3K-C3548P-XL' })).toBe('Cisco (SWITCH-N3K-C3548P-XL)');
+    // 型號自己帶括號的舊資料：不會變成兩層括號
+    expect(receiptDeviceName({ type: 'SERVER', brand: 'SuperMicro', model: '(SYS-1029)' })).toBe('SuperMicro (SERVER-SYS-1029)');
+    expect(receiptDeviceName({ type: 'NIC', model: 'X710' })).toBe('NIC-X710');
+    expect(receiptDeviceName({ type: 'NIC', brand: 'INTEL' })).toBe('INTEL (NIC)');
   });
 
   it('型號已經寫了類型不重複；沒有類型照舊', () => {
     expect(receiptDeviceName({ type: 'GBIC', brand: 'ADVA', model: '10G-SR GBIC' })).toBe('ADVA (10G-SR GBIC)');
     expect(receiptDeviceName({ type: '  ', brand: 'Cisco', model: 'N3K' })).toBe('Cisco (N3K)');
     expect(receiptDeviceName({ brand: 'Generic', model: 'Power Cable' })).toBe('Generic (Power Cable)');
-    expect(receiptDeviceName({ type: 'SWITCH' }, 2)).toBe('品項 #3');
+    expect(receiptDeviceName({ type: 'SWITCH' }, 2)).toBe('SWITCH');
+    expect(receiptDeviceName({}, 2)).toBe('品項 #3');
   });
 });
 
@@ -38,9 +41,9 @@ describe('交貨簽收單畫面', () => {
         ]}
       />
     );
-    expect(screen.getAllByText('SWITCH - Cisco (N3K-C3548P-XL)')).toHaveLength(1);
+    expect(screen.getAllByText('Cisco (SWITCH-N3K-C3548P-XL)')).toHaveLength(1);
     expect(screen.getByText('FOC1')).toBeInTheDocument();
     expect(screen.getByText('FOC2')).toBeInTheDocument();
-    expect(screen.getByText('ACCESSORY - Generic (Power Cable)')).toBeInTheDocument();
+    expect(screen.getByText('Generic (ACCESSORY-Power Cable)')).toBeInTheDocument();
   });
 });
