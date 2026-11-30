@@ -288,9 +288,16 @@ const DeliveryReceiptPrintModal = ({ isOpen, onClose, dnData, items = [] }) => {
           <title>交貨簽收單 - ${customerName || '列印'}</title>
           <meta charset="utf-8" />
           <style>
+            /* 頁面邊界設為 0：瀏覽器的頁首頁尾（時間、標題、網址、頁碼）印在邊界裡，沒有邊界就不會印出來；
+               紙張留白改由下面 .dr-print-page 的 padding 負責，跨頁時每一頁都留 */
             @page {
               size: A4 portrait;
-              margin: 15mm 15mm 15mm 15mm;
+              margin: 0;
+            }
+            .dr-print-page {
+              padding: 15mm;
+              -webkit-box-decoration-break: clone;
+              box-decoration-break: clone;
             }
             * {
               box-sizing: border-box;
@@ -481,7 +488,7 @@ const DeliveryReceiptPrintModal = ({ isOpen, onClose, dnData, items = [] }) => {
           </style>
         </head>
         <body>
-          ${sheetRef.current.innerHTML}
+          <div class="dr-print-page">${sheetRef.current.innerHTML}</div>
         </body>
         </html>
       `);
