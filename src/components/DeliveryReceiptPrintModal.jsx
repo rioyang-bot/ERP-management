@@ -279,6 +279,11 @@ const DeliveryReceiptPrintModal = ({ isOpen, onClose, dnData, items = [] }) => {
         document.body.appendChild(iframe);
       }
 
+      // 列印與「下載圖檔」用同一套樣式：直接沿用畫面上的樣式表（下載圖檔是把畫面上的單據拍下來），
+      // 字型、字級、粗細、留白才會一模一樣；這裡只補列印專用的設定。
+      const pageStyles = [...document.querySelectorAll('style, link[rel="stylesheet"]')]
+        .map((node) => node.outerHTML)
+        .join('\n');
       const doc = iframe.contentWindow.document;
       doc.open();
       doc.write(`
@@ -287,218 +292,65 @@ const DeliveryReceiptPrintModal = ({ isOpen, onClose, dnData, items = [] }) => {
         <head>
           <title>交貨簽收單 - ${customerName || '列印'}</title>
           <meta charset="utf-8" />
+          ${pageStyles}
           <style>
             /* 頁面邊界設為 0：瀏覽器的頁首頁尾（時間、標題、網址、頁碼）印在邊界裡，沒有邊界就不會印出來；
-               紙張留白改由下面 .dr-print-page 的 padding 負責，跨頁時每一頁都留 */
+               紙張留白沿用單據本身的 padding（與畫面、圖檔相同），跨頁時每一頁都留 */
             @page {
               size: A4 portrait;
               margin: 0;
             }
-            .dr-print-page {
-              padding: 15mm;
-              -webkit-box-decoration-break: clone;
-              box-decoration-break: clone;
+            html, body {
+              margin: 0 !important;
+              padding: 0 !important;
+              min-height: 0 !important;
+              background: #ffffff !important;
             }
             * {
-              box-sizing: border-box;
+              transition: none !important;
               -webkit-print-color-adjust: exact !important;
               print-color-adjust: exact !important;
             }
-            body {
-              margin: 0;
-              padding: 0;
-              background: #ffffff;
-              color: #000000;
-              font-family: "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif;
+            body * {
+              visibility: visible !important;
             }
-            .delivery-receipt-sheet {
-              width: 100%;
-              padding: 0;
-            }
-            .dr-header {
-              gap: 16px;
-              margin-bottom: 20px;
-            }
-            .dr-header.layout-STANDARD {
-              display: flex;
-              align-items: flex-start;
-              justify-content: space-between;
-            }
-            .dr-header.layout-STANDARD .dr-company-title {
-              display: flex;
-              flex-direction: column;
-              align-items: flex-end;
-              text-align: right;
-            }
-            .dr-header.layout-LEFT_COMPACT {
-              display: flex;
-              align-items: center;
-              justify-content: flex-start;
-              gap: 20px;
-            }
-            .dr-header.layout-LEFT_COMPACT .dr-company-title {
-              display: flex;
-              flex-direction: column;
-              align-items: flex-start;
-              text-align: left;
-            }
-            .dr-header.layout-CENTERED {
-              display: flex;
-              flex-direction: column;
-              align-items: center;
-              justify-content: center;
-              gap: 10px;
-            }
-            .dr-header.layout-CENTERED .dr-company-title {
-              display: flex;
-              flex-direction: column;
-              align-items: center;
-              text-align: center;
-            }
-            .dr-header.layout-CENTER_ROW {
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              gap: 20px;
-            }
-            .dr-header.layout-CENTER_ROW .dr-company-title {
-              display: flex;
-              flex-direction: column;
-              align-items: flex-start;
-              text-align: left;
-            }
-            .dr-header.layout-REVERSE {
-              display: flex;
-              flex-direction: row-reverse;
-              align-items: flex-start;
-              justify-content: space-between;
-            }
-            .dr-header.layout-REVERSE .dr-company-title {
-              display: flex;
-              flex-direction: column;
-              align-items: flex-start;
-              text-align: left;
-            }
-            .dr-logo-img {
-              width: auto;
-              height: auto;
-              max-height: 48px;
-              max-width: 160px;
-              flex-shrink: 0;
-            }
-            .dr-company-title {
-              display: flex;
-              flex-direction: column;
-            }
-            .dr-company-name-zh {
-              font-size: 17px;
-              font-weight: 900;
-              letter-spacing: 2px;
-            }
-            .dr-company-name-en {
-              font-size: 13px;
-              font-weight: 800;
-              letter-spacing: 1px;
-            }
-            .dr-main-title {
-              text-align: center;
-              font-size: 22px;
-              font-weight: 900;
-              letter-spacing: 6px;
-              margin: 10px 0 16px 0;
-            }
-            .dr-meta-section {
-              display: flex;
-              flex-direction: column;
-              gap: 5px;
-              font-size: 13px;
-              margin-bottom: 12px;
-            }
-            .dr-meta-row {
-              display: flex;
-              align-items: center;
-              gap: 8px;
-            }
-            .dr-meta-label {
-              font-weight: 800;
-            }
-            .dr-meta-value {
-              font-weight: 700;
-            }
-            .dr-table {
-              width: 100%;
-              border-collapse: collapse;
-              border: 1.5px solid #000000;
-              font-size: 12px;
-              margin-bottom: 14px;
-            }
-            .dr-table th {
-              background-color: #fef3c7;
-              border: 1px solid #000000;
-              padding: 5px 6px;
-              font-weight: 800;
-              text-align: center;
-            }
-            .dr-table td {
-              border: 1px solid #000000;
-              padding: 5px 6px;
-              vertical-align: middle;
-            }
-            .dr-confirm-note {
-              margin: 14px 0 10px 0;
-              font-size: 13px;
-              font-weight: 800;
-            }
-            .dr-signature-table {
-              width: 100%;
-              border-collapse: collapse;
-              border: 1.5px solid #000000;
-              margin-bottom: 20px;
-              background-color: #ffffff !important;
-            }
-            .dr-signature-table thead tr {
-              background-color: #ffffff !important;
-            }
-            .dr-signature-table th {
-              background-color: #ffffff !important;
-              color: #000000 !important;
-              border: 1px solid #000000;
-              padding: 6px 10px;
-              font-weight: 800;
-              font-size: 13px;
-              text-align: center;
-              width: 50%;
-            }
-            .dr-signature-table td {
-              background-color: #ffffff !important;
-              color: #000000 !important;
-              border: 1px solid #000000;
-              height: 120px;
-              vertical-align: bottom;
-              padding: 8px;
-            }
-            .dr-footer-date {
-              text-align: center;
-              font-size: 13px;
-              font-weight: 800;
-              letter-spacing: 6px;
-              margin-top: 14px;
-              color: #000000 !important;
+            .delivery-receipt-sheet.dr-printing {
+              position: static !important;
+              width: 100% !important;
+              min-height: 0 !important;
+              padding: 40px 48px 50px 48px !important;
+              box-shadow: none !important;
+              border: none !important;
+              border-radius: 0 !important;
+              -webkit-box-decoration-break: clone;
+              box-decoration-break: clone;
             }
           </style>
         </head>
         <body>
-          <div class="dr-print-page">${sheetRef.current.innerHTML}</div>
+          <div class="delivery-receipt-sheet dr-printing">${sheetRef.current.innerHTML}</div>
         </body>
         </html>
       `);
       doc.close();
 
-      setTimeout(() => {
-        iframe.contentWindow.focus();
-        iframe.contentWindow.print();
-        setIsPrinting(false);
-      }, 500);
+      // 樣式表、Logo 載入完才列印（最多等 3 秒）
+      const loaded = (el) => new Promise((resolve) => {
+        el.addEventListener('load', resolve, { once: true });
+        el.addEventListener('error', resolve, { once: true });
+        setTimeout(resolve, 3000);
+      });
+      const pending = [
+        ...[...doc.querySelectorAll('link[rel="stylesheet"]')].filter((l) => !l.sheet),
+        ...[...doc.images].filter((img) => !img.complete),
+      ];
+      Promise.all(pending.map(loaded)).then(() => {
+        setTimeout(() => {
+          iframe.contentWindow.focus();
+          iframe.contentWindow.print();
+          setIsPrinting(false);
+        }, 300);
+      });
 
     } catch (err) {
       console.error('Print error:', err);
