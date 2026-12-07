@@ -187,10 +187,14 @@ describe('報表頁', () => {
     expect(screen.getByRole('button', { name: /下載 PDF/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Word/ })).toBeNull();
 
-    fireEvent.change(screen.getByLabelText('月份'), { target: { value: '2026-12' } });
-    await waitFor(() => expect(window.electronAPI.namedQuery).toHaveBeenLastCalledWith('fetchEquipmentMovements', ['2026-12-01', '2027-01-01']));
-    expect(screen.getByText('115年12月份')).toBeInTheDocument();
-    await waitFor(() => expect(window.electronAPI.isoSignature).toHaveBeenLastCalledWith('GET', 'S-408-02', '2026-12'));
+    // 換成上個月（不能寫死月份：剛好是本月時值沒變，不會重新查）
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const prevMm = String(prev.getMonth() + 1).padStart(2, '0');
+    const prevYm = `${prev.getFullYear()}-${prevMm}`;
+    fireEvent.change(screen.getByLabelText('月份'), { target: { value: prevYm } });
+    await waitFor(() => expect(window.electronAPI.namedQuery).toHaveBeenLastCalledWith('fetchEquipmentMovements', [`${prevYm}-01`, `${ym}-01`]));
+    expect(screen.getByText(`${prev.getFullYear() - 1911}年${prevMm}月份`)).toBeInTheDocument();
+    await waitFor(() => expect(window.electronAPI.isoSignature).toHaveBeenLastCalledWith('GET', 'S-408-02', prevYm));
   });
 
   it('超過 10 台分成多頁，每頁都有頁碼', async () => {
