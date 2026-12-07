@@ -4,7 +4,7 @@ import html2canvas from 'html2canvas';
 import { getCompanyPresets, loadCompanyPresets, DEFAULT_BUILTIN_PRESETS } from '../utils/companyPresets';
 import { PRESET_PREF_KEYS, readPresetPreference, savePresetPreference } from '../utils/presetPreference';
 import CompanyPresetModal from './CompanyPresetModal';
-import { receiptDeviceName } from '../utils/deliveryReceiptItems';
+import { receiptDeviceName, receiptListedItems } from '../utils/deliveryReceiptItems';
 import logoImg from '../assets/logo.png';
 import './DeliveryReceiptPrintModal.css';
 
@@ -42,6 +42,9 @@ const saveSelectedPreset = (presetKey) => savePresetPreference(PRESET_PREF_KEYS.
 
 const DeliveryReceiptPrintModal = ({ isOpen, onClose, dnData, items = [] }) => {
   const [isEditMode, setIsEditMode] = useState(false);
+  // 交付品項預設只列設備本身；勾選後連設備上搭載的硬體、掛載的耗材也各列一行
+  const [showMounted, setShowMounted] = useState(false);
+  const hasMounted = receiptListedItems(items).length !== (items || []).length;
   const [presetsMap, setPresetsMap] = useState(() => getCompanyPresets());
   const [selectedPreset, setSelectedPreset] = useState('PRESET_B');
   const [isPresetModalOpen, setIsPresetModalOpen] = useState(false);
@@ -102,7 +105,8 @@ const DeliveryReceiptPrintModal = ({ isOpen, onClose, dnData, items = [] }) => {
     // - 硬體與耗材：起始日與到期日留空
     const groupedMap = new Map();
 
-    (items || []).forEach((item, index) => {
+    // 預設只列設備本身：搭載的硬體、掛載的耗材不另外列（單獨出貨的照常列）；勾「列出搭載／掛載項目」才列
+    (showMounted ? (items || []) : receiptListedItems(items)).forEach((item, index) => {
       // 產生設備顯示名稱：廠牌 (類型-型號)，例如 Cisco (SWITCH-N3K-C3548P-XL)
       const devName = receiptDeviceName(item, index);
 
@@ -160,7 +164,7 @@ const DeliveryReceiptPrintModal = ({ isOpen, onClose, dnData, items = [] }) => {
     }
 
     setTableRows(parsedRows);
-  }, [isOpen, dnData, items]);
+  }, [isOpen, dnData, items, showMounted]);
 
   // 開啟時從伺服器讀取最新範本（所有人共用），並套用這位使用者上次選的那一個
   useEffect(() => {
@@ -450,8 +454,20 @@ const DeliveryReceiptPrintModal = ({ isOpen, onClose, dnData, items = [] }) => {
           </div>
 
           <div className="dr-toolbar-group">
-            <button 
-              onClick={() => setIsEditMode(!isEditMode)} 
+            {/* 這張單有搭載硬體或掛載耗材時才出現；切換會依出貨明細重排交付品項（手動編輯過的表格內容會重來） */}
+            {hasMounted && (
+              <label className="dr-mounted-toggle" title="切換後交付品項會依出貨明細重新排列，手動編輯過的表格內容會重來">
+                <input
+                  type="checkbox"
+                  checked={showMounted}
+                  onChange={(e) => setShowMounted(e.target.checked)}
+                />
+                列出搭載／掛載項目
+              </label>
+            )}
+
+            <button
+              onClick={() => setIsEditMode(!isEditMode)}
               className={`dr-btn ${isEditMode ? 'dr-btn-success' : 'dr-btn-secondary'}`}
             >
               {isEditMode ? <Check size={14} /> : <Edit3 size={14} />}

@@ -2056,6 +2056,8 @@ export const queries = {
            a.system_date, a.customer_warranty_expire, a.warranty_expire, a.installed_date, a.shipping_date,
            a.custom_attributes->>'project_name' as asset_project_name,
            a.id AS asset_id,
+           -- 搭載硬體：搭在哪一台設備上（交貨簽收單只列設備本身，搭載的不另列）
+           NULLIF(TRIM(a.custom_attributes->>'server_sn'), '') AS mounted_on_sn,
            -- 掛載耗材：掛在哪一台設備上（lab_asset_id 由 oi.* 帶出）
            lad.sn AS lab_device_sn
     FROM outbound_items oi

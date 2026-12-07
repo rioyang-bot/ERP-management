@@ -110,6 +110,23 @@
   background-color: #dc2626;
 }
 
+/* 「列出搭載／掛載項目」勾選 */
+.dr-mounted-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 50px;
+  border: 1px solid var(--border-color, #cbd5e1);
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-main, #1e293b);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dr-mounted-toggle input { margin: 0; cursor: pointer; }
+
 .dr-select {
   padding: 6px 12px;
   border-radius: 50px;

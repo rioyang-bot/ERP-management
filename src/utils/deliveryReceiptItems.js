@@ -25,6 +25,24 @@ export function toReceiptItems(items) {
   });
 }
 
+const normSn = (s) => String(s || '').trim().toUpperCase();
+
+/**
+ * 交付品項只列設備本身：掛在設備上一起出的不另外列一行
+ *   - 掛載耗材（lab_asset_id 記著掛在哪一台）
+ *   - 搭載硬體，而且它搭的那台設備也在這張單上（mounted_on_sn，或資產的 custom_attributes.server_sn）
+ * 單獨出貨的硬體、耗材照常列出。
+ */
+export function receiptListedItems(items) {
+  const list = Array.isArray(items) ? items : [];
+  const sns = new Set(list.map((i) => normSn(i?.sn)).filter(Boolean));
+  return list.filter((item) => {
+    if (item?.lab_asset_id) return false;
+    const host = normSn(item?.mounted_on_sn ?? item?.custom_attributes?.server_sn);
+    return !(host && host !== normSn(item?.sn) && sns.has(host));
+  });
+}
+
 /**
  * 交貨簽收單「設備」欄的文字：廠牌 (類型-型號)，例如 Cisco (SWITCH-N3K-C3548P-XL)。
  * 型號本身已經寫了類型（例如 ADVA 10G-SR GBIC）就不重複加；沒有類型照舊只寫廠牌 (型號)。

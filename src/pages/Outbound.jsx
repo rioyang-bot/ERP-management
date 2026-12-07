@@ -248,6 +248,8 @@ const Outbound =({ isSplitMode = false, isModalMode = false, onClose = null, edi
         isSerialized: !!r.sn,
         components: [],
         asset_id: r.asset_id,
+        // 搭在哪台設備上：交貨簽收單只列設備本身，搭載的不另列
+        mounted_on_sn: r.mounted_on_sn || null,
         mountedConsumables: []
       }));
       const withMounted = await Promise.all(mapped.map(async (it) => {
