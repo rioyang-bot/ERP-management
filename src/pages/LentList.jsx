@@ -16,6 +16,7 @@ import LendOrderRegistrationModal from '../components/LendOrderRegistrationModal
 import { usePageSize } from '../utils/usePageSize';
 import { isMountedRow, findMountedMismatches, lendOutMountedSteps, lendReturnMountedSteps } from '../utils/mountedConsumables';
 import PageSizeSelector from '../components/common/PageSizeSelector';
+import { MediaImg, MediaLink } from '../components/MediaView';
 
 /** 單上的設備／硬體序號（掛載耗材那幾行不算） */
 const assetSnsOf = (items = []) => items
@@ -95,12 +96,6 @@ const LentList = () => {
   useEffect(() => {
     setCurrentPage(1);
   }, [activeTab, searchTerm, showOverdue]);
-
-  const getMediaSrc = (fileName) => {
-    if (!fileName) return null;
-    const rawUrl = `erp-media:///${encodeURIComponent(fileName)}`;
-    return window.getMediaUrl ? window.getMediaUrl(rawUrl) : rawUrl;
-  };
 
   const handleViewDetails = async (dn) => {
     setSelectedDN(dn);
@@ -1095,15 +1090,13 @@ const LentList = () => {
                         {selectedDN.signed_doc_name || '客戶簽收單據'}
                       </span>
                     </div>
-                    <a
-                      href={getMediaSrc(selectedDN.signed_doc_url)}
-                      target="_blank"
-                      rel="noreferrer"
-                      download={selectedDN.signed_doc_name || '借貨簽收單'}
+                    <MediaLink
+                      fileName={selectedDN.signed_doc_url}
+                      downloadName={selectedDN.signed_doc_name || '借貨簽收單'}
                       style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.8rem', color: 'var(--primary-color)', fontWeight: 700, textDecoration: 'none', padding: '4px 8px', borderRadius: '4px', backgroundColor: 'var(--primary-bg)' }}
                     >
                       <ExternalLink size={14} /> 開啟 / 下載查驗
-                    </a>
+                    </MediaLink>
                   </div>
                 ) : (
                   <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', textAlign: 'center', padding: '12px' }}>
@@ -1160,8 +1153,8 @@ const LentList = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div style={{ padding: '16px', borderRadius: '12px', backgroundColor: 'var(--bg-surface-subtle)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
                   {docModal.dn.signed_doc_url.match(/\.(jpeg|jpg|png|webp|gif)$/i) ? (
-                    <img 
-                      src={getMediaSrc(docModal.dn.signed_doc_url)} 
+                    <MediaImg 
+                      fileName={docModal.dn.signed_doc_url} 
                       alt="簽收單預覽" 
                       style={{ maxHeight: '200px', maxWidth: '100%', borderRadius: '8px', objectFit: 'contain', border: '1px solid var(--border-color)' }} 
                     />
@@ -1175,15 +1168,13 @@ const LentList = () => {
                 </div>
 
                 <div style={{ display: 'flex', gap: '10px' }}>
-                  <a
-                    href={getMediaSrc(docModal.dn.signed_doc_url)}
-                    target="_blank"
-                    rel="noreferrer"
-                    download={docModal.dn.signed_doc_name || '借貨簽收單'}
+                  <MediaLink
+                    fileName={docModal.dn.signed_doc_url}
+                    downloadName={docModal.dn.signed_doc_name || '借貨簽收單'}
                     style={{ flex: 1, padding: '10px', borderRadius: '8px', backgroundColor: '#2563eb', color: '#fff', textAlign: 'center', textDecoration: 'none', fontWeight: 700, fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
                   >
                     <ExternalLink size={16} /> 開啟 / 下載查驗
-                  </a>
+                  </MediaLink>
                   <button
                     onClick={() => fileInputRef.current?.click()}
                     disabled={isUploadingDoc}

@@ -4,6 +4,7 @@ import InboundItemSelectModal from '../components/InboundItemSelectModal';
 import { logCreate, getCurrentUser } from '../utils/auditLogger';
 import { releaseUploads } from '../utils/uploadRelease';
 import { parseSnLines, validateSnBatch } from '../utils/snBatch';
+import { MediaImg, MediaFrame } from '../components/MediaView';
 
 const Inbound = ({ isSplitMode = false, isModalMode = false, onClose = null }) => {
   const [availableItems, setAvailableItems] = useState([]);
@@ -268,11 +269,6 @@ const Inbound = ({ isSplitMode = false, isModalMode = false, onClose = null }) =
     setAttachments(newAtt);
     // 還沒存進單據的附件，移除就清掉伺服器上的檔案
     if (removed?.fileName) releaseUploads([removed.fileName]);
-  };
-
-  const getMediaSrc = (fileName) => {
-    const rawUrl = `erp-media:///${encodeURIComponent(fileName)}`;
-    return window.getMediaUrl ? window.getMediaUrl(rawUrl) : rawUrl;
   };
 
   // 開啟視窗或切換類別時，載入該類別既有的廠牌/類型/型號供建議
@@ -762,7 +758,7 @@ const Inbound = ({ isSplitMode = false, isModalMode = false, onClose = null }) =
             {attachments.map((att, index) => (
               <div key={index} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 12px', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '8px', boxShadow: 'var(--card-shadow)' }}>
                 {att.type?.startsWith('image/') ? (
-                   <img src={getMediaSrc(att.fileName)} alt={att.originalName} style={{ width: '40px', height: '40px', objectFit: 'cover', borderRadius: '4px', cursor: 'pointer' }} onClick={() => setPreviewFile(att)} />
+                   <MediaImg fileName={att.fileName} alt={att.originalName} style={{ width: '40px', height: '40px', objectFit: 'cover', borderRadius: '4px', cursor: 'pointer' }} onClick={() => setPreviewFile(att)} />
                 ) : (
                    <div style={{ width: '40px', height: '40px', backgroundColor: 'var(--bg-surface-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '4px', cursor: 'pointer' }} onClick={() => setPreviewFile(att)}>
                       <FileText size={20} color="var(--text-muted)" />
@@ -962,9 +958,9 @@ const Inbound = ({ isSplitMode = false, isModalMode = false, onClose = null }) =
             </div>
             <div style={{ flex: 1, overflow: 'auto', display: 'flex', justifyContent: 'center' }}>
               {previewFile.type?.startsWith('image/') ? (
-                <img src={getMediaSrc(previewFile.fileName)} alt={previewFile.originalName} style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain' }} />
+                <MediaImg fileName={previewFile.fileName} alt={previewFile.originalName} style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain' }} />
               ) : previewFile.type === 'application/pdf' ? (
-                <iframe src={getMediaSrc(previewFile.fileName)} style={{ width: '80vw', height: '70vh', border: 'none' }} title={previewFile.originalName} />
+                <MediaFrame fileName={previewFile.fileName} style={{ width: '80vw', height: '70vh', border: 'none' }} title={previewFile.originalName} />
               ) : (
                 <div style={{ padding: '40px', color: 'var(--text-muted)' }}>此檔案類型不支援預覽，請下載後檢視。</div>
               )}

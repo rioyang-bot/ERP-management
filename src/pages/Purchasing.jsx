@@ -5,6 +5,7 @@ import { RoleContext } from '../context/RoleContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { logCreate, logUpdate, diffFields, describeChanges } from '../utils/auditLogger';
 import { releaseUploads, removedAttachmentFiles } from '../utils/uploadRelease';
+import { MediaImg, MediaFrame } from '../components/MediaView';
 
 /** 附件清單（陣列或 JSON 字串）轉成陣列 */
 const parseAttachmentList = (attachments) => {
@@ -543,11 +544,6 @@ const ProcurementRegistration = ({ editMode = false, isModalMode = false, initOr
     if (removed?.fileName) releaseUploads([removed.fileName]);
   };
 
-  const getMediaSrc = (fileName) => {
-    const rawUrl = `erp-media:///${encodeURIComponent(fileName)}`;
-    return window.getMediaUrl ? window.getMediaUrl(rawUrl) : rawUrl;
-  };
-
   const containerStyle = editMode ? { padding: 0 } : {
     padding: isSplitMode ? '0' : 'var(--content-padding, 16px)',
     backgroundColor: isSplitMode ? 'transparent' : 'var(--bg-app)',
@@ -989,14 +985,14 @@ const ProcurementRegistration = ({ editMode = false, isModalMode = false, initOr
             </div>
             <div style={{ flex: 1, overflow: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--bg-surface-subtle)' }}>
               {previewFile.type === 'application/pdf' ? (
-                <iframe 
-                  src={getMediaSrc(previewFile.fileName)} 
+                <MediaFrame 
+                  fileName={previewFile.fileName} 
                   style={{ width: '100%', height: '100%', border: 'none' }} 
                   title="PDF Preview"
                 />
               ) : (
-                <img 
-                  src={getMediaSrc(previewFile.fileName)} 
+                <MediaImg 
+                  fileName={previewFile.fileName} 
                   style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} 
                   alt="Preview"
                 />

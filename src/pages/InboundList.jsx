@@ -18,6 +18,7 @@ import { matchingItems } from '../utils/itemSearch';
 import DetailModalHeader from '../components/detail/DetailModalHeader';
 import ItemFieldFixModal from '../components/ItemFieldFixModal';
 import { distinctFieldValues } from '../utils/itemFieldFix';
+import { MediaImg, MediaFrame } from '../components/MediaView';
 
 /** 附件清單（陣列或 JSON 字串）轉成陣列 */
 const parseAttachmentList = (attachments) => {
@@ -204,11 +205,6 @@ const InboundList = ({ isSplitMode = false }) => {
     setEditData(prev => ({ ...prev, attachments: newAtt }));
     // 這次編輯才上傳、還沒儲存的附件，移除就清掉；原本就在單據上的伺服器會保留，儲存後再清
     if (removed?.fileName) releaseUploads([removed.fileName]);
-  };
-
-  const getMediaSrc = (fileName) => {
-    const rawUrl = `erp-media:///${encodeURIComponent(fileName)}`;
-    return window.getMediaUrl ? window.getMediaUrl(rawUrl) : rawUrl;
   };
 
   /** 這張單有幾筆對得到資產、其中幾筆已經有訂單來源 */
@@ -1132,7 +1128,7 @@ const InboundList = ({ isSplitMode = false }) => {
         const attachmentChip = (att, index, onRemove) => (
           <div key={index} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 10px', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '6px' }}>
             {att.type?.startsWith('image/') ? (
-              <img src={getMediaSrc(att.fileName)} alt={att.originalName} style={{ width: '32px', height: '32px', objectFit: 'cover', borderRadius: '4px', cursor: 'pointer' }} onClick={() => setPreviewFile(att)} />
+              <MediaImg fileName={att.fileName} alt={att.originalName} style={{ width: '32px', height: '32px', objectFit: 'cover', borderRadius: '4px', cursor: 'pointer' }} onClick={() => setPreviewFile(att)} />
             ) : (
               <div style={{ width: '32px', height: '32px', backgroundColor: 'var(--bg-surface-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '4px', cursor: 'pointer' }} onClick={() => setPreviewFile(att)}>
                 <FileText size={18} color="var(--text-muted)" />
@@ -1574,9 +1570,9 @@ const InboundList = ({ isSplitMode = false }) => {
             </div>
             <div style={{ flex: 1, overflow: 'auto', display: 'flex', justifyContent: 'center' }}>
               {previewFile.type?.startsWith('image/') ? (
-                <img src={getMediaSrc(previewFile.fileName)} alt={previewFile.originalName} style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain' }} />
+                <MediaImg fileName={previewFile.fileName} alt={previewFile.originalName} style={{ maxWidth: '100%', maxHeight: '70vh', objectFit: 'contain' }} />
               ) : previewFile.type === 'application/pdf' ? (
-                <iframe src={getMediaSrc(previewFile.fileName)} style={{ width: '80vw', height: '70vh', border: 'none' }} title={previewFile.originalName} />
+                <MediaFrame fileName={previewFile.fileName} style={{ width: '80vw', height: '70vh', border: 'none' }} title={previewFile.originalName} />
               ) : (
                 <div style={{ padding: '40px', color: 'var(--text-muted)' }}>此檔案類型不支援預覽，請下載後檢視。</div>
               )}
