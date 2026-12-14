@@ -8,6 +8,7 @@ import { toReceiptItems } from '../utils/deliveryReceiptItems';
 import { mountedLabel } from '../utils/mountedConsumables';
 import AssetPickerModal from '../components/AssetPickerModal';
 import { toLocalYmd } from '../utils/lentReturnDate';
+import { sortOutboundItems } from '../utils/outboundItemOrder';
 import './Outbound.css';
 
 /**
@@ -563,7 +564,8 @@ const Outbound =({ isSplitMode = false, isModalMode = false, onClose = null, edi
       steps.push({ queryName: 'updateOutboundRequestEndUser', params: [endUser, requestIdRef] });
       const endUserSns = [];
 
-      for (const item of outboundItems) {
+      // 明細照畫面上的順序寫入（設備、硬體、耗材），出貨單與簽收單才會同一個順序
+      for (const item of sortOutboundItems(outboundItems)) {
         steps.push({
           queryName: 'insertOutboundItem',
           params: [requestIdRef, item.item_id || item.item_master_id, item.sn, item.qty, item.location || header.location],
@@ -709,7 +711,7 @@ const Outbound =({ isSplitMode = false, isModalMode = false, onClose = null, edi
         };
         // 畫面上的清單數量欄是 qty，簽收單讀的是 quantity。
         // 不轉的話剛建立時每一列都會顯示成 1。
-        const currentItems = toReceiptItems(outboundItems);
+        const currentItems = toReceiptItems(sortOutboundItems(outboundItems));
 
         // 清除清單與快取（編輯既有單據時草稿不屬於這張單，不能動）
         if (!isEditing) {
@@ -1218,7 +1220,8 @@ const Outbound =({ isSplitMode = false, isModalMode = false, onClose = null, edi
                   <span>請從左側掃描/輸入設備與硬體序號，或點選耗材加入。</span>
                 </div>
               ) : (
-                outboundItems.map((item, idx) => (
+                // 設備固定在最上面，其次硬體，最後耗材
+                sortOutboundItems(outboundItems).map((item, idx) => (
                   <div key={item.tempId || idx} className="outbound-item-row">
                     <div className="item-row-left">
                       <span className={`cat-pill cat-${item.category_name === '設備' ? 'device' : (item.category_name === '硬體' ? 'hw' : 'csm')}`}>
