@@ -2,11 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { X, ArrowDownToLine } from 'lucide-react';
 import Inbound from '../pages/Inbound';
 
-const InboundRegistrationModal = ({ isOpen, onClose, onSuccess }) => {
-  const [orderNo, setOrderNo] = useState('');
+/** appendTo：加品項到既有的待確認進貨單（見 Inbound 的 appendTo），標題與單號跟著換 */
+const InboundRegistrationModal = ({ isOpen, onClose, onSuccess, appendTo = null }) => {
+  const [nextOrderNo, setOrderNo] = useState('');
+  const appending = !!appendTo;
+  const orderNo = appendTo ? appendTo.order_no : nextOrderNo;
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || appending) return;
     const fetchNext = async () => {
       try {
         const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -19,7 +22,7 @@ const InboundRegistrationModal = ({ isOpen, onClose, onSuccess }) => {
       }
     };
     fetchNext();
-  }, [isOpen]);
+  }, [isOpen, appending]);
 
   if (!isOpen) return null;
 
@@ -32,7 +35,7 @@ const InboundRegistrationModal = ({ isOpen, onClose, onSuccess }) => {
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               <h2 style={{ fontSize: '20px', fontWeight: '900', margin: 0, display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--text-main)' }}>
-                <ArrowDownToLine size={22} color="var(--primary-color)" /> 新增進貨入庫單 (Stock In Registration)
+                <ArrowDownToLine size={22} color="var(--primary-color)" /> {appendTo ? '新增進貨項目' : '新增進貨入庫單 (Stock In Registration)'}
               </h2>
               {orderNo && (
                 <span style={{
@@ -63,6 +66,7 @@ const InboundRegistrationModal = ({ isOpen, onClose, onSuccess }) => {
           <Inbound
             isSplitMode={true}
             isModalMode={true}
+            appendTo={appendTo}
             onClose={() => {
               if (onSuccess) onSuccess();
               onClose();

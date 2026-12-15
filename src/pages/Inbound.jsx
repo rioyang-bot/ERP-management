@@ -1,21 +1,29 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Trash2, Save, FileText, ShoppingBag, Layers, AlertCircle, ArrowDownToLine } from 'lucide-react';
 import InboundItemSelectModal from '../components/InboundItemSelectModal';
-import { logCreate, getCurrentUser } from '../utils/auditLogger';
+import { logCreate, logUpdate, getCurrentUser } from '../utils/auditLogger';
+import { checkAppendItems } from '../utils/inboundAppend';
 import { releaseUploads } from '../utils/uploadRelease';
 import { parseSnLines, validateSnBatch } from '../utils/snBatch';
 import { MediaImg, MediaFrame } from '../components/MediaView';
 
-const Inbound = ({ isSplitMode = false, isModalMode = false, onClose = null }) => {
+/**
+ * appendTo：加到既有的待確認進貨單（{ id, order_no, partner_id, existingItems }）。
+ * 單號、供應商、發票、日期、附件沿用原單，這裡只填要加的品項；送出只寫明細，
+ * 交易第一步先鎖住這張單並確認它仍是待確認，剛被確認進貨就整批退回。
+ */
+const Inbound = ({ isSplitMode = false, isModalMode = false, onClose = null, appendTo = null }) => {
   const [availableItems, setAvailableItems] = useState([]);
   const [pendingPurchases, setPendingPurchases] = useState([]);
-  const [orderNo, setOrderNo] = useState('');
+  // 父層每次重繪都會給新的 appendTo 物件；依賴只看是不是加到既有單據
+  const appending = !!appendTo;
+  const [orderNo, setOrderNo] = useState(appendTo?.order_no || '');
   const [inboundDate, setInboundDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [items, setItems] = useState([{ id: 1, selectedOrderNo: '', itemId: '', pendingMaster: null, purchaseRecordId: '', cat_name: '', orderSource: '', unit: '', sn: '', qty: 1 }]);
   const [invoiceNo, setInvoiceNo] = useState('');
   const [attachments, setAttachments] = useState([]);
   const [previewFile, setPreviewFile] = useState(null);
-  const [partnerId, setPartnerId] = useState('');
+  const [partnerId, setPartnerId] = useState(appendTo?.partner_id ? String(appendTo.partner_id) : '');
   const [partners, setPartners] = useState([]);
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   // 品項主檔實際上是「廠牌＋類型＋型號＋規格」，因此這裡就照這個結構收。
@@ -66,12 +74,15 @@ const Inbound = ({ isSplitMode = false, isModalMode = false, onClose = null }) =
       if (partnersRes.success) setPartners(partnersRes.rows);
       if (purchasesRes.success) setPendingPurchases(purchasesRes.rows);
 
-      const nextNo = await fetchNextOrderNo(inboundDate);
-      if (nextNo) setOrderNo(nextNo);
+      // 加到既有單據時沿用原單號
+      if (!appending) {
+        const nextNo = await fetchNextOrderNo(inboundDate);
+        if (nextNo) setOrderNo(nextNo);
+      }
     } catch (err) {
       console.error("Inbound Fetch Error:", err);
     }
-  }, [fetchNextOrderNo, inboundDate]);
+  }, [fetchNextOrderNo, inboundDate, appending]);
 
   useEffect(() => {
     Promise.resolve().then(() => fetchData());
@@ -203,13 +214,14 @@ const Inbound = ({ isSplitMode = false, isModalMode = false, onClose = null }) =
     if (!po) return;
 
     const hasAnyOtherPO = items.some(i => i.id !== rowId && !!i.purchaseRecordId);
-    if (hasAnyOtherPO && partnerId && partnerId.toString() !== po.partner_id.toString()) {
+    const lockedPartner = !!appendTo?.partner_id;
+    if ((hasAnyOtherPO || lockedPartner) && partnerId && partnerId.toString() !== po.partner_id.toString()) {
       alert('此品項所屬的供應商與本進貨單目前綁定的供應商不符。\n(建議將不同供應商的進貨分開建立以免帳務混亂)');
       setItems(items.map(row => row.id === rowId ? { ...row, purchaseRecordId: '', itemId: '', pendingMaster: null, cat_name: '', qty: 1 } : row));
       return;
     }
 
-    if (!hasAnyOtherPO || !partnerId) {
+    if (!lockedPartner && (!hasAnyOtherPO || !partnerId)) {
       setPartnerId(po.partner_id.toString());
     }
     
@@ -381,19 +393,35 @@ const Inbound = ({ isSplitMode = false, isModalMode = false, onClose = null }) =
       }
     }
 
+    if (appendTo) {
+      const problem = checkAppendItems(items, appendTo.existingItems || [], pendingPurchases);
+      if (problem) return alert(problem);
+      if (!window.confirm(`確定要把這 ${items.length} 筆品項加入進貨單 [${appendTo.order_no}]？\n\n單據仍是待確認，按「確認進貨」才會入庫。`)) return;
+    }
+
     // 兩段式，與出貨單相同：這裡只建立單據（待確認），不加庫存、不建資產、不動採購單。
     // 到進貨單列表的「已建立 (待確認)」按「確認進貨」才真正入庫
     // （見 utils/inboundEdit.js 的 buildInboundConfirmSteps）。
-    if (window.confirm('確認建立此進貨單？\n\n建立後會放在進貨單列表的「已建立 (待確認)」，\n到貨核對無誤後按「確認進貨」才會入庫。')) {
+    if (appendTo || window.confirm('確認建立此進貨單？\n\n建立後會放在進貨單列表的「已建立 (待確認)」，\n到貨核對無誤後按「確認進貨」才會入庫。')) {
       // 整張進貨單的所有寫入集中成一個交易送出。
       // 先前是一筆一筆分別送出，中途任何一筆失敗都會留下半套資料。
       const steps = [];
-      steps.push({
-        id: 'order',
-        queryName: 'insertInboundOrder',
-        // 記下建立者，列表才查得出這批貨是誰入的
-        params: [orderNo, partnerId || null, invoiceNo, 'DRAFT', JSON.stringify(attachments), inboundDate || null, getCurrentUser().id],
-      });
+      if (appendTo) {
+        steps.push({
+          queryName: 'lockDraftInboundOrder',
+          params: [appendTo.id],
+          expectRows: 1,
+          errorMessage: '這張進貨單已經不是待確認狀態（可能剛被確認進貨），請重新整理後再操作',
+        });
+      } else {
+        steps.push({
+          id: 'order',
+          queryName: 'insertInboundOrder',
+          // 記下建立者，列表才查得出這批貨是誰入的
+          params: [orderNo, partnerId || null, invoiceNo, 'DRAFT', JSON.stringify(attachments), inboundDate || null, getCurrentUser().id],
+        });
+      }
+      const orderRef = appendTo ? appendTo.id : { $ref: 'order.rows.0.id' };
 
       items.forEach((item, idx) => {
         // 品項主檔可能需要即時建立，其 id 以 $ref 供後續步驟取用
@@ -427,12 +455,28 @@ const Inbound = ({ isSplitMode = false, isModalMode = false, onClose = null }) =
         // 訂單來源先記在明細上，確認進貨建資產時才帶過去
         steps.push({
           queryName: 'insertInboundItems',
-          params: [{ $ref: 'order.rows.0.id' }, itemIdRef, item.sn || null, item.qty, item.purchaseRecordId || null, item.orderSource || null],
+          params: [orderRef, itemIdRef, item.sn || null, item.qty, item.purchaseRecordId || null, item.orderSource || null],
         });
       });
 
       const txRes = await window.electronAPI.runTransaction(steps);
-      if (txRes.success) {
+      if (txRes.success && appendTo) {
+        const added = items.map(i => {
+          const m = availableItems.find(a => a.id?.toString() === i.itemId?.toString());
+          const po = pendingPurchases.find(x => x.id.toString() === String(i.purchaseRecordId));
+          const name = m?.name || (i.pendingMaster && [i.pendingMaster.brand, i.pendingMaster.model].filter(Boolean).join(' '))
+            || (po && [po.brand, po.model].filter(Boolean).join(' ')) || '品項';
+          return { name, sn: i.sn || null, qty: Number(i.qty), poNo: i.selectedOrderNo || null };
+        });
+        logUpdate(
+          'INBOUND', appendTo.order_no, appendTo.partner_name || '進貨單',
+          `待確認進貨單新增 ${added.length} 筆品項 [${appendTo.order_no}]：`
+            + added.map(a => `${a.name}${a.sn ? ` ${a.sn}` : ''} ×${a.qty}`).join('、'),
+          { orderNo: appendTo.order_no, draft: true, added }
+        );
+        alert(`已加入 ${added.length} 筆品項到進貨單 [${appendTo.order_no}]。`);
+        if (onClose) onClose();
+      } else if (txRes.success) {
         const partner = partners.find(p => p.id.toString() === partnerId.toString());
         logCreate(
           'INBOUND',
@@ -449,7 +493,7 @@ const Inbound = ({ isSplitMode = false, isModalMode = false, onClose = null }) =
         fetchData();
         if (onClose) onClose();
       } else {
-        alert('建立進貨單失敗，所有變更已取消：\n' + (txRes.error || '未知錯誤'));
+        alert(`${appendTo ? '加入品項' : '建立進貨單'}失敗，所有變更已取消：\n` + (txRes.error || '未知錯誤'));
       }
     }
   };
@@ -516,6 +560,13 @@ const Inbound = ({ isSplitMode = false, isModalMode = false, onClose = null }) =
           <FileText size={40} color="#f59e0b" style={{ opacity: 0.3 }} />
         </div>
       )}
+      {appendTo ? (
+        <div data-testid="inbound-append-target" style={{ marginBottom: '20px', padding: '12px 16px', borderRadius: '10px', backgroundColor: 'var(--primary-bg)', color: 'var(--text-main)', fontSize: '0.9rem', fontWeight: 600 }}>
+          加入到待確認進貨單 <strong>{appendTo.order_no}</strong>
+          {appendTo.partner_name ? `（供應商：${appendTo.partner_name}）` : ''}
+          ；單號、供應商、發票與附件沿用原單，下方只填要新增的品項。
+        </div>
+      ) : (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '20px', marginBottom: '32px', paddingBottom: '32px', borderBottom: '1px solid var(--border-color)' }}>
         <div>
           <label style={labelStyle}>
@@ -559,7 +610,8 @@ const Inbound = ({ isSplitMode = false, isModalMode = false, onClose = null }) =
           />
         </div>
       </div>
-      
+      )}
+
       <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '20px' }}>
         <thead>
           <tr style={{ backgroundColor: 'var(--table-header-bg)', textAlign: 'left' }}>
@@ -751,6 +803,7 @@ const Inbound = ({ isSplitMode = false, isModalMode = false, onClose = null }) =
           </button>
         </div>
       </div>
+      {!appendTo && (
       <div style={{ marginBottom: '32px' }}>
         <label style={labelStyle}>相關附件 (報價單、進貨單影本等)</label>
         <div style={{ padding: '16px', border: '2px dashed var(--border-color)', borderRadius: '12px', backgroundColor: 'var(--bg-surface-subtle)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -782,8 +835,10 @@ const Inbound = ({ isSplitMode = false, isModalMode = false, onClose = null }) =
         </div>
       </div>
 
+      )}
+
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '16px', borderTop: '1px solid var(--border-color)', paddingTop: '32px' }}>
-        <button onClick={handleSubmit} style={submitButtonStyle}><ShoppingBag size={20} /> 建立進貨單</button>
+        <button onClick={handleSubmit} style={submitButtonStyle}><ShoppingBag size={20} /> {appendTo ? '加入進貨單' : '建立進貨單'}</button>
       </div>
       {/* 批次序號清單 */}
       {snBatch.show && (() => {

@@ -1516,6 +1516,9 @@ export const queries = {
     FROM inbound_orders io
     WHERE ii.id = $2::integer AND io.id = ii.inbound_order_id AND io.status = 'DRAFT'
     RETURNING ii.id, ii.item_id, ii.quantity`,
+  // 待確認的單新增品項：同一個交易先鎖住單據並確認仍是待確認（0 筆 → 整批退回）
+  lockDraftInboundOrder: `
+    SELECT id FROM inbound_orders WHERE id = $1::integer AND status = 'DRAFT' FOR UPDATE`,
   // 待確認的單沒有加過庫存、沒建資產、沒動採購單，直接刪掉單據即可（明細由外鍵連動刪除）
   deleteDraftInboundOrder: `
     DELETE FROM inbound_orders WHERE id = $1::integer AND status = 'DRAFT' RETURNING id, order_no`,

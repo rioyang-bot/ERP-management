@@ -64,6 +64,8 @@ const InboundList = ({ isSplitMode = false }) => {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
+  // 待確認的單再加品項（沿用新增進貨單的品項挑選畫面）
+  const [appendOpen, setAppendOpen] = useState(false);
   // 兩段式，與出貨單相同：建立的單先放「已建立 (待確認)」，確認進貨後才入庫、移到歷史紀錄
   const [activeTab, setActiveTab] = useState('PENDING');
   const [isConfirming, setIsConfirming] = useState(false);
@@ -1209,6 +1211,19 @@ const InboundList = ({ isSplitMode = false }) => {
               <div className="dm-section">
                 <div className="dm-section-head">
                   <h4 className="dm-section-title">進貨項目 ({orderItems.length})</h4>
+                  {/* 待確認的單還沒入庫，可以再加品項 */}
+                  {isDraftOrder(selectedOrder) && (
+                    <button
+                      type="button"
+                      className="dm-btn dm-btn-primary"
+                      onClick={() => setAppendOpen(true)}
+                      disabled={isDetailLoading}
+                      style={{ padding: '4px 12px', fontSize: '0.8rem' }}
+                      title="在這張待確認的進貨單再加入品項"
+                    >
+                      <Plus size={14} /> 新增進貨項目
+                    </button>
+                  )}
                   {/* 訂單來源存在資產上，逐筆到硬體列表改不切實際；整張單一次填 */}
                   {orderSourceStats.withSn > 0 && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -1579,6 +1594,26 @@ const InboundList = ({ isSplitMode = false }) => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* 待確認進貨單新增品項 */}
+      {selectedOrder && (
+        <InboundRegistrationModal
+          isOpen={appendOpen}
+          appendTo={{
+            id: selectedOrder.id,
+            order_no: selectedOrder.order_no,
+            partner_id: selectedOrder.partner_id || null,
+            partner_name: selectedOrder.partner_name || null,
+            existingItems: orderItems,
+          }}
+          onClose={() => setAppendOpen(false)}
+          onSuccess={async () => {
+            const itemsRes = await window.electronAPI.namedQuery('fetchInboundItems', [selectedOrder.id]);
+            if (itemsRes.success) setOrderItems(itemsRes.rows);
+            fetchRecords();
+          }}
+        />
       )}
 
       {/* 新增進貨入庫 Modal */}
