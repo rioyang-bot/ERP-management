@@ -81,21 +81,21 @@ describe('待簽月份 API', () => {
     expect(res.body.months).toEqual([]);
   });
 
-  it('列出沒簽完的月份：缺誰、誰要重簽，最近的月份排前面', async () => {
+  it('列出沒簽完的月份：缺誰，最近的月份排前面；簽完後又有異動的月份不用重簽、不列', async () => {
     const aug = [mv('2026-08-05', 'B1')];
     const sep = [mv('2026-09-03', 'A1'), mv('2026-09-20', 'A2')];
     const oct = [mv('2026-10-01', 'C1')];
     const { res } = await call({
       moves: [...aug, ...sep, ...oct],
       sigs: [
-        // 8 月：兩個都簽了，但簽完後 8 月又多了一筆（簽的時候只有 0 筆）→ 兩個都要重簽
+        // 8 月：兩個都簽了，簽完後 8 月又多了一筆（簽的時候只有 0 筆）→ 設備攜出入單不用重簽
         sig('2026-08', 'ROOM_ADMIN', []), sig('2026-08', 'SUPERVISOR', []),
         // 9 月：機房管理員簽了，權責主管還沒簽
         sig('2026-09', 'ROOM_ADMIN', sep),
       ],
     });
-    expect(res.body.months.map((m) => m.period)).toEqual(['2026-10', '2026-09', '2026-08']);
-    const [o, s, a] = res.body.months;
+    expect(res.body.months.map((m) => m.period)).toEqual(['2026-10', '2026-09']);
+    const [o, s] = res.body.months;
     expect(o).toMatchObject({ label: '115年10月', rowCount: 1 });
     expect(o.roles.map((r) => r.status)).toEqual(['MISSING', 'MISSING']);
     expect(s).toMatchObject({ label: '115年09月', rowCount: 2 });
@@ -103,7 +103,6 @@ describe('待簽月份 API', () => {
       { role: 'ROOM_ADMIN', label: '機房管理員', status: 'SIGNED', userName: '王機房' },
       { role: 'SUPERVISOR', label: '權責主管', status: 'MISSING', userName: null },
     ]);
-    expect(a.roles.map((r) => r.status)).toEqual(['STALE', 'STALE']);
   });
 
   it('本月與表單開始前的月份即使有進出、沒簽也不列', async () => {

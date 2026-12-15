@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import fs from 'fs';
-import { createIsoSignatureRoutes, contentHash, stamp } from '../../server/isoSignatureRoutes.js';
+import { createIsoSignatureRoutes, contentHash, stamp, FORMS, isStale } from '../../server/isoSignatureRoutes.js';
 import { MODULE_MAP } from '../utils/auditLogger';
 
 /**
  * ISO 表單線上簽核的伺服器端（設備攜出入單）
  *
  * - 簽的人取自連線階段，不能代簽；誰能簽看帳號權限 isoSignRoomAdmin／isoSignSupervisor
- * - 簽名時記下內容雜湊（伺服器自己查），之後內容不同就是「簽核後資料有異動」
+ * - 簽名時記下內容雜湊（伺服器自己查）；設備攜出入單當月紀錄有異動，簽名照樣有效、不用重簽
+ *   （機房檢查表內容不同仍算「簽核後資料有異動」，要重簽）
  * - 簽核、重簽、撤銷都寫事件紀錄
  */
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -129,36 +130,54 @@ describe('ISO 表單簽核 API', () => {
     }
   });
 
-  it('已有有效簽名不能直接蓋過（409）；簽核後資料有異動的可以重簽，事件紀錄寫明原簽核人', async () => {
-    const valid = { user_name: '王機房', content_hash: contentHash(MOVES) };
-    const blocked = makePool({ existing: valid });
-    const res1 = makeRes();
-    await handlerFor(createIsoSignatureRoutes(blocked.pool, auth, namedQueries), 'post', '/:form/:period/:role')(
-      makeReq(USERS.roomAdmin, { form: 'S-408-02', period: '2026-10', role: 'ROOM_ADMIN' }, { signature: PNG }), res1);
-    expect(res1.statusCode).toBe(409);
-    expect(blocked.calls.some((c) => /INSERT/.test(c.sql))).toBe(false);
-
-    const oldSignedAt = new Date(2026, 9, 20, 10, 5);
-    const stale = makePool({ existing: { user_name: '王機房', content_hash: 'old', row_count: 3, signed_at: oldSignedAt } });
-    const res2 = makeRes();
-    await handlerFor(createIsoSignatureRoutes(stale.pool, auth, namedQueries), 'post', '/:form/:period/:role')(
-      makeReq(USERS.roomAdmin, { form: 'S-408-02', period: '2026-10', role: 'ROOM_ADMIN' }, { signature: PNG }), res2);
-    expect(res2.statusCode).toBe(200);
-    const [log] = auditRows(stale.calls);
-    // 蓋過原本的簽核：簽核時間與列數記變更前 → 變更後（簽核人相同就不列）
-    const newStamp = stamp('2026-10-31T09:00:00Z');
-    expect(log[8]).toBe('重新簽核設備攜出入單 [115年10月]：機房管理員 王機房（共 1 列），原簽核人 王機房 的簽名因資料異動失效'
-      + `：簽核時間：2026-10-20 10:05 → ${newStamp}；列數：3 → 1`);
-    const details = JSON.parse(log[9]);
-    expect(details.replaced).toEqual({ userName: '王機房', reason: '簽核後資料有異動' });
-    expect(details.before).toEqual({ userName: '王機房', signedAt: '2026-10-20 10:05', rowCount: 3 });
-    expect(details.changes).toEqual([
-      { field: 'signedAt', label: '簽核時間', from: '2026-10-20 10:05', to: newStamp },
-      { field: 'rowCount', label: '列數', from: '3', to: '1' },
-    ]);
+  it('設備攜出入單：當月紀錄有異動，簽名照樣有效（不標示、不用重簽，要換人簽得先撤銷）', async () => {
+    expect(FORMS['S-408-02'].resignOnChange).toBe(false);
+    expect(isStale(FORMS['S-408-02'], 'old', 'new')).toBe(false);
+    expect(isStale(FORMS['S-408-03'], 'old', 'new')).toBe(true);
+    const changed = makePool({ existing: { user_name: '王機房', content_hash: 'old', row_count: 3 } });
+    const res = makeRes();
+    await handlerFor(createIsoSignatureRoutes(changed.pool, auth, namedQueries), 'post', '/:form/:period/:role')(
+      makeReq(USERS.roomAdmin, { form: 'S-408-02', period: '2026-10', role: 'ROOM_ADMIN' }, { signature: PNG }), res);
+    expect(res.statusCode).toBe(409);
+    expect(changed.calls.some((c) => /INSERT/.test(c.sql))).toBe(false);
   });
 
-  it('讀取：內容沒變的是有效簽名，變了就標示 stale；回傳這個帳號能簽／能撤銷哪個角色', async () => {
+  it('已有有效簽名不能直接蓋過（409）；要重簽的表單（機房檢查表）資料有異動可以重簽，事件紀錄寫明原簽核人', async () => {
+    // 重簽流程是共用的；這裡借設備攜出入單的假資料，暫時打開「異動要重簽」來測
+    FORMS['S-408-02'].resignOnChange = true;
+    try {
+      const valid = { user_name: '王機房', content_hash: contentHash(MOVES) };
+      const blocked = makePool({ existing: valid });
+      const res1 = makeRes();
+      await handlerFor(createIsoSignatureRoutes(blocked.pool, auth, namedQueries), 'post', '/:form/:period/:role')(
+        makeReq(USERS.roomAdmin, { form: 'S-408-02', period: '2026-10', role: 'ROOM_ADMIN' }, { signature: PNG }), res1);
+      expect(res1.statusCode).toBe(409);
+      expect(blocked.calls.some((c) => /INSERT/.test(c.sql))).toBe(false);
+
+      const oldSignedAt = new Date(2026, 9, 20, 10, 5);
+      const stale = makePool({ existing: { user_name: '王機房', content_hash: 'old', row_count: 3, signed_at: oldSignedAt } });
+      const res2 = makeRes();
+      await handlerFor(createIsoSignatureRoutes(stale.pool, auth, namedQueries), 'post', '/:form/:period/:role')(
+        makeReq(USERS.roomAdmin, { form: 'S-408-02', period: '2026-10', role: 'ROOM_ADMIN' }, { signature: PNG }), res2);
+      expect(res2.statusCode).toBe(200);
+      const [log] = auditRows(stale.calls);
+      // 蓋過原本的簽核：簽核時間與列數記變更前 → 變更後（簽核人相同就不列）
+      const newStamp = stamp('2026-10-31T09:00:00Z');
+      expect(log[8]).toBe('重新簽核設備攜出入單 [115年10月]：機房管理員 王機房（共 1 列），原簽核人 王機房 的簽名因資料異動失效'
+        + `：簽核時間：2026-10-20 10:05 → ${newStamp}；列數：3 → 1`);
+      const details = JSON.parse(log[9]);
+      expect(details.replaced).toEqual({ userName: '王機房', reason: '簽核後資料有異動' });
+      expect(details.before).toEqual({ userName: '王機房', signedAt: '2026-10-20 10:05', rowCount: 3 });
+      expect(details.changes).toEqual([
+        { field: 'signedAt', label: '簽核時間', from: '2026-10-20 10:05', to: newStamp },
+        { field: 'rowCount', label: '列數', from: '3', to: '1' },
+      ]);
+    } finally {
+      FORMS['S-408-02'].resignOnChange = false;
+    }
+  });
+
+  it('讀取：設備攜出入單內容變了簽名仍有效（不標示 stale）；回傳這個帳號能簽／能撤銷哪個角色', async () => {
     const sig = { signer_role: 'ROOM_ADMIN', user_name: '王機房', signature_png: PNG, content_hash: contentHash(MOVES), row_count: 1, signed_at: '2026-10-31T09:00:00Z' };
     const fresh = makePool({ existing: sig });
     const res = makeRes();
@@ -168,12 +187,12 @@ describe('ISO 表單簽核 API', () => {
     expect(res.body.signatures.SUPERVISOR).toBeUndefined();
     expect(res.body.permissions).toEqual({ ROOM_ADMIN: { canSign: false, canRevoke: true }, SUPERVISOR: { canSign: false, canRevoke: true } });
 
-    // 補登了一台：內容不同了
+    // 補登了一台：內容不同了，簽名照樣有效
     const changed = makePool({ moves: [...MOVES, { ...MOVES[0], sn: 'HBG254908RY' }], existing: sig });
     const res2 = makeRes();
     await handlerFor(createIsoSignatureRoutes(changed.pool, auth, namedQueries), 'get', '/:form/:period')(
       makeReq(USERS.supervisor, { form: 'S-408-02', period: '2026-10' }), res2);
-    expect(res2.body.signatures.ROOM_ADMIN.stale).toBe(true);
+    expect(res2.body.signatures.ROOM_ADMIN.stale).toBe(false);
     expect(res2.body.rowCount).toBe(2);
     expect(res2.body.permissions.SUPERVISOR).toEqual({ canSign: true, canRevoke: true });
     expect(res2.body.permissions.ROOM_ADMIN).toEqual({ canSign: false, canRevoke: false });

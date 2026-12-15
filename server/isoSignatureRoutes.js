@@ -13,8 +13,9 @@
 // 不需要權限的角色（檢查人）任何登入帳號都能簽，撤銷限簽的人本人或管理員。
 //
 // 簽名時記下當下表單內容的雜湊（由伺服器自己查、自己算）。之後內容不同
-// （例如補登了這個月的出貨單），這個簽名就算「簽核後資料有異動」：
+// （例如補登了這個月的檢查紀錄），這個簽名就算「簽核後資料有異動」：
 // 頁面標示出來、表單（預覽與 PDF）上不印它，要重新簽。
+// 設備攜出入單例外（resignOnChange: false）：當月紀錄有異動，機房管理員與權責主管的簽名照樣有效、不用重簽。
 // ============================================================================
 
 import express from 'express';
@@ -74,6 +75,8 @@ export const contentHash = (rows = []) => crypto.createHash('sha256')
 export const FORMS = {
   'S-408-02': {
     label: '設備攜出入單', since: '2026-06',
+    // 當月的攜出入紀錄有異動，簽名照樣有效，不用重簽
+    resignOnChange: false,
     roles: { ROOM_ADMIN: '機房管理員', SUPERVISOR: '權責主管' },
     load: (pool, namedQueries, range) => pool.query(namedQueries.fetchEquipmentMovements, range),
     hash: contentHash,
@@ -87,6 +90,9 @@ export const FORMS = {
     dateOf: (r) => r.check_date,
   },
 };
+
+/** 簽名是否因「簽核後資料有異動」而失效；resignOnChange: false 的表單一律不失效 */
+export const isStale = (def, signedHash, currentHash) => def?.resignOnChange !== false && signedHash !== currentHash;
 
 const PERIOD_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 const PNG_RE = /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -285,7 +291,7 @@ export const createIsoSignatureRoutes = (pool, auth, namedQueries) => {
         const hash = def.hash(rows);
         const roles = Object.entries(def.roles).map(([role, label]) => {
           const s = signed.get(`${period}|${role}`);
-          const status = !s ? 'MISSING' : (s.content_hash === hash ? 'SIGNED' : 'STALE');
+          const status = !s ? 'MISSING' : (isStale(def, s.content_hash, hash) ? 'STALE' : 'SIGNED');
           return { role, label, status, userName: s?.user_name || null };
         });
         if (roles.some((r) => r.status !== 'SIGNED')) {
@@ -321,7 +327,7 @@ export const createIsoSignatureRoutes = (pool, auth, namedQueries) => {
           signedAt: s.signed_at,
           signaturePng: s.signature_png,
           rowCount: s.row_count,
-          stale: s.content_hash !== content.hash,
+          stale: isStale(p.def, s.content_hash, content.hash),
         };
       }
       const signerIds = new Map(sigs.rows.map((s) => [s.signer_role, s.user_id]));
@@ -367,7 +373,7 @@ export const createIsoSignatureRoutes = (pool, auth, namedQueries) => {
         [p.form, p.period, role]
       );
       const prev = existing.rows[0];
-      if (prev && prev.content_hash === content.hash) {
+      if (prev && !isStale(p.def, prev.content_hash, content.hash)) {
         return res.status(409).json({ success: false, error: `${roleDef.label}已由 ${prev.user_name} 簽核；要重簽請先撤銷。` });
       }
       const userName = req.user.full_name || req.user.username;
