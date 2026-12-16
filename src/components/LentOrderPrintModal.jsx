@@ -417,17 +417,15 @@ const LentOrderPrintModal = ({ isOpen, onClose, dnData, items = [] }) => {
             #lent-order-printable-sheet {
               width: 210mm !important;
               min-height: 297mm !important;
-              max-height: 297mm !important;
               padding: 8mm 12mm 8mm 12mm !important;
+              /* 品項多時接續到下一頁，每一頁上下都留邊（@page 邊界是 0，才不會印出網址與頁首） */
+              -webkit-box-decoration-break: clone !important;
+              box-decoration-break: clone !important;
               margin: 0 auto !important;
               box-shadow: none !important;
               border: none !important;
               background: #ffffff !important;
               color: #000000 !important;
-              page-break-inside: avoid !important;
-              break-inside: avoid !important;
-              page-break-after: avoid !important;
-              break-after: avoid !important;
               display: flex !important;
               flex-direction: column !important;
               justify-content: space-between !important;
@@ -905,6 +903,8 @@ const LentOrderPrintModal = ({ isOpen, onClose, dnData, items = [] }) => {
               </tbody>
             </table>
 
+            {/* 注意事項、簽章區、頁尾警語列印時不拆開：放不下就整段移到下一頁 */}
+            <div className="loan-closing-block">
             {/* 7. 注意事項 */}
             <div className="loan-notice-box">
               <div className="loan-notice-title">*注意事項：</div>
@@ -968,6 +968,7 @@ const LentOrderPrintModal = ({ isOpen, onClose, dnData, items = [] }) => {
                   ) : warning}
                 </div>
               ))}
+            </div>
             </div>
 
           </div>

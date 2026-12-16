@@ -2,6 +2,8 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'fs';
+import path from 'path';
 import LentOrderPrintModal from '../components/LentOrderPrintModal';
 
 describe('借貨申請單 (Loan Application Form) 列印與預覽模組測試', () => {
@@ -167,5 +169,29 @@ describe('借貨申請單 (Loan Application Form) 列印與預覽模組測試', 
 
     // 點擊下載按鈕
     await user.click(downloadBtn);
+  });
+
+  // 品項多時簽章區被拆成兩半（表頭在第一頁、空白欄在第二頁）：
+  // 原本整張固定一頁高（max-height 297mm）又沒有不可拆的區塊
+  it('列印：品項多可以接到下一頁，注意事項＋簽章區＋頁尾警語不拆開', async () => {
+    const user = userEvent.setup();
+    render(<LentOrderPrintModal isOpen={true} onClose={mockClose} dnData={sampleDnData} items={sampleItems} />);
+    await user.click(screen.getByText(/列印單據/i));
+
+    const doc = document.getElementById('lent-print-sandbox-iframe').contentWindow.document;
+    const override = [...doc.querySelectorAll('style')].map((el) => el.textContent).find((t) => t.includes('@page'));
+    expect(override).not.toMatch(/max-height:\s*297mm/);
+    expect(override).toMatch(/box-decoration-break:\s*clone/);
+    expect(override).not.toMatch(/#lent-order-printable-sheet\s*{[^}]*break-inside:\s*avoid/);
+
+    const closing = doc.querySelector('#lent-order-printable-sheet .loan-closing-block');
+    expect(closing.querySelector('.loan-notice-box')).not.toBeNull();
+    expect(closing.querySelector('.loan-signatures-table')).not.toBeNull();
+    expect(closing.querySelector('.loan-footer-warnings')).not.toBeNull();
+
+    const css = fs.readFileSync(path.join(__dirname, '../components/LentOrderPrintModal.css'), 'utf8');
+    expect(css).toMatch(/\.loan-closing-block\s*{[^}]*break-inside:\s*avoid/);
+    expect(css).toMatch(/\.loan-items-table tr\s*{[^}]*break-inside:\s*avoid/);
+    expect(css).not.toMatch(/max-height:\s*297mm/);
   });
 });

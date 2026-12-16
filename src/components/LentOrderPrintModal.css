@@ -351,6 +351,18 @@
   color: #000000;
 }
 
+/* 注意事項＋簽章區＋頁尾警語：列印時同一頁，放不下就整段移到下一頁 */
+.loan-closing-block {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+/* 品項列不從中間切開；表頭在下一頁會重複 */
+.loan-items-table tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
 /* 注意事項 */
 .loan-notice-box {
   font-size: 10px;
@@ -515,7 +527,6 @@
     left: 0 !important;
     width: 210mm !important;
     min-height: 297mm !important;
-    max-height: 297mm !important;
     margin: 0 auto !important;
     padding: 8mm 12mm 8mm 12mm !important;
     box-shadow: none !important;
@@ -524,10 +535,8 @@
     color: #000000 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
-    page-break-inside: avoid !important;
-    break-inside: avoid !important;
-    page-break-after: avoid !important;
-    break-after: avoid !important;
+    -webkit-box-decoration-break: clone !important;
+    box-decoration-break: clone !important;
   }
 
   /* 移除列印時的編輯框邊框與背景 */
