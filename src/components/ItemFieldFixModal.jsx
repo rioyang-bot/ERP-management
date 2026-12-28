@@ -65,6 +65,7 @@ const ItemFieldFixModal = ({ field = 'brand', mode = 'all', values = [], item, o
           `無法更正：${f.label}改成「${shown(next)}」後，以下品項會和已經存在的品項重複：\n\n`
           + conflictRes.rows.map((r) => `　· ${r.category_name} ${itemLabel(r)}`).join('\n')
           + '\n\n這種情況要把兩張品項合併（資產、單據、庫存都要一起搬），請聯絡系統管理者處理。'
+          + (single ? '\n\n如果只是這張進貨單選錯品項，請改用明細上的「更換品項」。' : '')
         );
         return;
       }

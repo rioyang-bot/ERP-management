@@ -128,6 +128,17 @@ const itemFieldFixQueries = () => Object.fromEntries(Object.entries(ITEM_FIX_FIE
     RETURNING id`],
 ]));
 
+// 進貨明細更換品項：待確認與已進貨只差在單據狀態。只能換成同類別的品項，
+// 設備換成耗材的話資產與庫存的記法完全不同
+const changeInboundItemMasterSql = (status) => `
+    UPDATE inbound_items ii SET item_id = n.id
+    FROM inbound_orders io, item_master n, item_master o
+    WHERE ii.id = $1::integer AND ii.item_id = $3::integer
+      AND io.id = ii.inbound_order_id AND io.status = '${status}'
+      AND n.id = $2::integer AND o.id = $3::integer AND n.id <> o.id
+      AND n.category_id IS NOT DISTINCT FROM o.category_id
+    RETURNING ii.id, ii.item_id`;
+
 export const queries = {
   ...itemFieldFixQueries(),
   // AssetList.jsx
@@ -1557,6 +1568,39 @@ export const queries = {
     UPDATE item_master SET stock_qty = GREATEST(COALESCE(stock_qty, 0) + $1::integer, 0)
     WHERE id = $2::integer
     RETURNING id, stock_qty`,
+
+  // --- 進貨明細更換品項（見 src/utils/inboundItemChange.js）----------------
+  // 品項選錯時，明細、資產、兩個品項的庫存在同一個交易一起改。
+  // 每一支都帶上原品項當條件：有人剛改過就改不到，由 expectRows 整批退回。
+  fetchInboundItemChangeInfo: `
+    SELECT ii.id AS inbound_item_id, a.id AS asset_id, a.status AS asset_status, a.item_master_id AS asset_master_id,
+      (SELECT COUNT(*) FROM outbound_items oi WHERE UPPER(TRIM(oi.sn)) = UPPER(TRIM(ii.sn)))::int AS outbound,
+      (SELECT COUNT(*) FROM repair_items ri WHERE UPPER(TRIM(ri.sn)) = UPPER(TRIM(ii.sn)))::int AS repair,
+      (SELECT COUNT(*) FROM item_lab_assignments la WHERE la.asset_id = a.id)::int AS lab
+    FROM inbound_items ii
+    LEFT JOIN assets a ON TRIM(COALESCE(ii.sn, '')) <> '' AND UPPER(TRIM(a.sn)) = UPPER(TRIM(ii.sn))
+    WHERE ii.id = ANY($1::int[])
+    ORDER BY ii.id`,
+  changeInboundItemMaster: changeInboundItemMasterSql('COMPLETED'),
+  changeDraftInboundItemMaster: changeInboundItemMasterSql('DRAFT'),
+  // 資產可能已經先在設備列表改成正確的品項了，那也算數；是其他品項就不動。
+  // 出貨、維修、借測過的不改：庫存早已從原品項扣掉。
+  changeInboundAssetMaster: `
+    UPDATE assets a SET item_master_id = $2::integer, updated_at = CURRENT_TIMESTAMP
+    WHERE UPPER(TRIM(a.sn)) = UPPER(TRIM($1)) AND a.item_master_id IN ($2::integer, $3::integer)
+      AND a.status = 'ACTIVE'
+      AND NOT EXISTS (SELECT 1 FROM outbound_items oi WHERE UPPER(TRIM(oi.sn)) = UPPER(TRIM(a.sn)))
+      AND NOT EXISTS (SELECT 1 FROM repair_items ri WHERE UPPER(TRIM(ri.sn)) = UPPER(TRIM(a.sn)))
+      AND NOT EXISTS (SELECT 1 FROM item_lab_assignments la WHERE la.asset_id = a.id)
+    RETURNING a.id, a.sn`,
+  // 耗材：扣掉已排入出貨（PENDING）的之後還夠才扣
+  takeAvailableItemMasterStock: `
+    UPDATE item_master i SET stock_qty = COALESCE(i.stock_qty, 0) - $1::integer
+    WHERE i.id = $2::integer
+      AND COALESCE(i.stock_qty, 0) - COALESCE((
+        SELECT SUM(oi.quantity) FROM outbound_items oi JOIN outbound_requests r ON r.id = oi.request_id
+        WHERE oi.item_id = i.id AND r.status = 'PENDING'), 0) >= $1::integer
+    RETURNING i.id, i.stock_qty`,
 
   // --- 刪除進貨單（畫面版，與 scripts/delete-inbound-order.mjs 同一套規則）---
   // 這批貨若已經流出去就不該用「刪除進貨單」處理，應走退貨或報廢。

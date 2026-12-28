@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { ArrowDownToLine, Search, Filter, Eye, RefreshCw, AlertCircle, Trash2, Calendar, Hash, FileText, Plus, Edit2, Save, X, Clock, FileCheck, CheckCircle, Paperclip, FileSpreadsheet } from 'lucide-react';
+import { ArrowDownToLine, Search, Filter, Eye, RefreshCw, AlertCircle, Trash2, Calendar, Hash, FileText, Plus, Edit2, Save, X, Clock, FileCheck, CheckCircle, Paperclip, FileSpreadsheet, Replace } from 'lucide-react';
 import { buildInboundSheet, downloadSheet } from '../utils/detailExcel';
 import { logUpdate, logDelete, logSnChange, logStatusChange, logFieldChanges, diffFields, describeChanges } from '../utils/auditLogger';
 import { releaseUploads, removedAttachmentFiles } from '../utils/uploadRelease';
@@ -17,6 +17,7 @@ import MatchedItemsHint from '../components/common/MatchedItemsHint';
 import { matchingItems } from '../utils/itemSearch';
 import DetailModalHeader from '../components/detail/DetailModalHeader';
 import ItemFieldFixModal from '../components/ItemFieldFixModal';
+import InboundItemChangeModal from '../components/InboundItemChangeModal';
 import { distinctFieldValues } from '../utils/itemFieldFix';
 import { MediaImg, MediaFrame } from '../components/MediaView';
 
@@ -101,6 +102,8 @@ const InboundList = ({ isSplitMode = false }) => {
   const [remarksSaving, setRemarksSaving] = useState(false);
   // 品項欄位更正：{ field, mode: 'all', values } 一次改全部品項／{ field, mode: 'item', item } 只改一個品項；null 表示視窗關閉
   const [fieldFix, setFieldFix] = useState(null);
+  // 更換品項：進貨時選錯品項的那筆明細；null 表示視窗關閉
+  const [itemChange, setItemChange] = useState(null);
   const [deleting, setDeleting] = useState(false);
   // 整張單一次填寫訂單來源。這一欄存在資產上，逐筆到硬體列表改八十次不切實際。
   const [orderSourceInput, setOrderSourceInput] = useState('');
@@ -1305,7 +1308,21 @@ const InboundList = ({ isSplitMode = false }) => {
                               {item.category_name || '未分類'}
                             </td>
                             <td data-testid={`inbound-item-type-${item.id}`}>
-                              {item.type ? <span className="dm-type-badge">{item.type}</span> : <span className="dm-empty">-</span>}
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                {item.type ? <span className="dm-type-badge">{item.type}</span> : <span className="dm-empty">-</span>}
+                                {/* 品項本身沒錯、是這一筆選錯：換成另一個品項。欄位旁的鉛筆改的是品項內容，會影響所有用到它的資產 */}
+                                {canEdit && item.item_id && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setItemChange(item)}
+                                    title={isDraftOrder(selectedOrder) ? '選錯品項時換成正確的（尚未入庫，只改單據）' : '選錯品項時換成正確的（進貨單、資產與庫存一起更正）'}
+                                    aria-label={`更換品項 ${item.sn || itemName(item)}`.trim()}
+                                    style={{ ...smallEditBtn, width: 'auto', padding: '0 6px', gap: '3px', color: '#2563eb', fontSize: '0.7rem', fontWeight: 700, whiteSpace: 'nowrap' }}
+                                  >
+                                    <Replace size={11} /> 更換品項
+                                  </button>
+                                )}
+                              </div>
                             </td>
                             {FIX_COLUMNS.map(({ field, label, testId, strong }) => (
                               <td
@@ -1559,6 +1576,20 @@ const InboundList = ({ isSplitMode = false }) => {
         </div>
         );
       })()}
+      {itemChange && selectedOrder && (
+        <InboundItemChangeModal
+          order={selectedOrder}
+          item={itemChange}
+          orderItems={orderItems}
+          onClose={() => setItemChange(null)}
+          onChanged={async () => {
+            setItemChange(null);
+            const itemsRes = await window.electronAPI.namedQuery('fetchInboundItems', [selectedOrder.id]);
+            if (itemsRes.success) setOrderItems(itemsRes.rows);
+            fetchRecords();
+          }}
+        />
+      )}
       {fieldFix && (
         <ItemFieldFixModal
           field={fieldFix.field}

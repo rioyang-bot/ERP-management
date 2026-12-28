@@ -132,7 +132,7 @@ export function buildInboundDeleteSteps({ orderId, items = [], assetSns = [] }) 
 export const isDraftOrder = (order) => order?.status === 'DRAFT';
 
 /** 有序號、會建成資產的類別 */
-const ASSET_CATEGORIES = new Set(['設備', '硬體']);
+export const ASSET_CATEGORIES = new Set(['設備', '硬體']);
 
 /**
  * 確認進貨：把待確認的單真正入庫。
