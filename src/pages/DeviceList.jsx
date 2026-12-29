@@ -9,6 +9,7 @@ import { actionMenuPosition, isScrollInsideMenu } from '../utils/actionMenuPosit
 import { useCardColumns } from '../utils/useCardColumns';
 import { usePageSize } from '../utils/usePageSize';
 import PageSizeSelector from '../components/common/PageSizeSelector';
+import AutoGrowTextarea from '../components/common/AutoGrowTextarea';
 import FilterResultSummary from '../components/common/FilterResultSummary';
 import { parseSearchQuery, matchesSearchQuery, SEARCH_PLACEHOLDER } from '../utils/searchQuery';
 import { isItemRetired, getItemAggregationKey, aggregateCards, computeNewRetiredKeys, getCardTitle, showsModelSubtitle, getCardSearchText, ASSET_AGGREGATION_MODES } from '../utils/cardAggregation';
@@ -1892,9 +1893,9 @@ const DeviceList = ({ isSplitMode = false }) => {
                     </button>
                   )}
                 </div>
-                <input 
+                {/* 一台常掛十幾件硬體，單行輸入框後面的序號會被截掉，因此用會自動增高的多行欄位 */}
+                <AutoGrowTextarea
                   id="edit-mounted-hw-input"
-                  type="text" 
                   value={editItem.mounted_hw_sns || ''} 
                   onChange={(e) => setEditItem({ ...editItem, mounted_hw_sns: e.target.value })} 
                   onFocus={() => {

@@ -85,6 +85,33 @@ describe('設備編輯：搭載硬體清單即時篩選', () => {
     expect(screen.getByText(/STG10015Y26/)).toBeInTheDocument();
   });
 
+  it('欄位是多行的，序號多時不會被截掉；高度跟著內容走，太高才捲動', async () => {
+    const spy = vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get');
+    try {
+      spy.mockReturnValue(38);
+      const input = await openEditor();
+      expect(input.tagName).toBe('TEXTAREA');
+      expect(input.style.height).toBe('38px');
+      spy.mockReturnValue(80);
+      await userEvent.type(input, 'A');
+      expect(input.style.height).toBe('80px');
+      expect(input.style.overflowY).toBe('hidden');
+      spy.mockReturnValue(900);
+      await userEvent.type(input, 'B');
+      expect(input.style.height).toBe('240px');
+      expect(input.style.overflowY).toBe('auto');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('一行一個貼上的序號會分成多筆，不會黏在一起', async () => {
+    const input = await openEditor();
+    await userEvent.click(input);
+    await userEvent.paste('STG10005Y26\nSTG10015Y26\n');
+    expect(await screen.findByText('已設定 (2):')).toBeInTheDocument();
+  });
+
   it('輸入序號的一部分只留下符合的那一筆', async () => {
     const input = await openEditor();
     await userEvent.type(input, 'U5M16V');
