@@ -10,6 +10,7 @@ import HwRegistration from '../pages/HwRegistration';
 import DeviceChecklistModal from '../components/DeviceChecklistModal';
 import AssetPhotoSection from '../components/AssetPhotoSection';
 import MountedConsumablesSection from '../components/MountedConsumablesSection';
+import { pickConsumable } from './helpers/pickConsumable';
 import DeviceBatchImportModal from '../components/DeviceBatchImportModal';
 import HwBatchImportModal from '../components/HwBatchImportModal';
 import HwRegistrationModal from '../components/HwRegistrationModal';
@@ -429,7 +430,7 @@ describe('掛載耗材', () => {
 
   it('掛載：記本設備掛載數量、庫存與 LAB 的變更前後', async () => {
     render(<MountedConsumablesSection device={device} />);
-    await userEvent.selectOptions(await screen.findByLabelText('要掛載的耗材'), '302');
+    await pickConsumable('SFP', /SFP\+ LR/);
     await userEvent.clear(screen.getByLabelText('掛載數量'));
     await userEvent.type(screen.getByLabelText('掛載數量'), '3');
     await userEvent.click(screen.getByRole('button', { name: /掛載$/ }));

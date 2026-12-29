@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Package, Plus, Undo2 } from 'lucide-react';
 import { logUpdate, diffFields, describeChanges } from '../utils/auditLogger';
 import { mountedLabel } from '../utils/mountedConsumables';
+import ConsumablePicker from './ConsumablePicker';
 
 /**
  * 設備上掛載的耗材
@@ -176,20 +177,15 @@ const MountedConsumablesSection = ({ device, onChanged, labelStyle, inputStyle }
       )}
 
       {canMount ? (
-        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-          <select
+        <div style={{ display: 'flex', gap: '6px', alignItems: 'flex-start' }}>
+          <ConsumablePicker
+            label="要掛載的耗材"
+            consumables={consumables}
             value={pick.itemId}
-            onChange={(e) => setPick({ ...pick, itemId: e.target.value })}
-            aria-label="要掛載的耗材"
-            style={{ ...small, flex: 1, minWidth: 0 }}
-          >
-            <option value="">選擇要掛載的耗材…</option>
-            {consumables.map((c) => (
-              <option key={c.id} value={c.id} disabled={!(Number(c.stock_qty) > 0)}>
-                {mountedLabel(c)}{c.specification ? ` ${c.specification}` : ''}（庫存 {c.stock_qty || 0}）
-              </option>
-            ))}
-          </select>
+            onChange={(itemId) => setPick({ ...pick, itemId })}
+            disabled={busy}
+            style={small}
+          />
           <input
             type="number"
             min={1}

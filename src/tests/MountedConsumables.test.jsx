@@ -7,6 +7,7 @@ import fs from 'fs';
 import Outbound from '../pages/Outbound';
 import DNList from '../pages/DNList';
 import MountedConsumablesSection from '../components/MountedConsumablesSection';
+import { pickConsumable } from './helpers/pickConsumable';
 import { RoleContext } from '../context/RoleContext';
 import { createRunTransactionMock } from './helpers/mockTransaction';
 import {
@@ -185,7 +186,7 @@ describe('設備上掛載與卸載', () => {
   it('掛載：庫存移到 LAB 並記在這台設備上', async () => {
     const onChanged = vi.fn();
     render(<MountedConsumablesSection device={device} onChanged={onChanged} />);
-    await userEvent.selectOptions(await screen.findByLabelText('要掛載的耗材'), '302');
+    await pickConsumable('SFP', /SFP\+ LR/);
     await userEvent.clear(screen.getByLabelText('掛載數量'));
     await userEvent.type(screen.getByLabelText('掛載數量'), '3');
     await userEvent.click(screen.getByRole('button', { name: /掛載$/ }));
@@ -197,8 +198,9 @@ describe('設備上掛載與卸載', () => {
 
   it('沒有庫存的耗材不能選', async () => {
     render(<MountedConsumablesSection device={device} />);
-    const option = await screen.findByRole('option', { name: /缺貨品/ });
-    expect(option).toBeDisabled();
+    await userEvent.click(await screen.findByRole('button', { name: /^要掛載的耗材/ }));
+    await userEvent.click(await screen.findByRole('button', { name: '類型 未分類' }));
+    expect(screen.getByRole('button', { name: /缺貨品/ })).toBeDisabled();
   });
 
   it('卸載：從 LAB 移回庫存並從設備上扣掉', async () => {
@@ -215,7 +217,7 @@ describe('設備上掛載與卸載', () => {
   it('設備不在庫時不能再掛載', async () => {
     render(<MountedConsumablesSection device={{ ...device, status: 'SHIPPED' }} />);
     expect(await screen.findByText(/設備不在庫/)).toBeInTheDocument();
-    expect(screen.queryByLabelText('要掛載的耗材')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^要掛載的耗材/)).not.toBeInTheDocument();
   });
 });
 
