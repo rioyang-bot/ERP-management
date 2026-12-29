@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Package, Plus, Undo2 } from 'lucide-react';
 import { logUpdate, diffFields, describeChanges } from '../utils/auditLogger';
 import { mountedLabel } from '../utils/mountedConsumables';
-import ConsumablePicker from './ConsumablePicker';
+import MountConsumableModal from './MountConsumableModal';
 
 /**
  * 設備上掛載的耗材
@@ -16,7 +16,7 @@ import ConsumablePicker from './ConsumablePicker';
 const MountedConsumablesSection = ({ device, onChanged, labelStyle, inputStyle }) => {
   const [mounted, setMounted] = useState([]);
   const [consumables, setConsumables] = useState([]);
-  const [pick, setPick] = useState({ itemId: '', qty: 1 });
+  const [showMount, setShowMount] = useState(false);
   const [unmountQty, setUnmountQty] = useState({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -44,8 +44,6 @@ const MountedConsumablesSection = ({ device, onChanged, labelStyle, inputStyle }
 
   useEffect(() => { load(); }, [load]);
 
-  const picked = consumables.find((c) => String(c.id) === String(pick.itemId));
-
   /**
    * 掛載／卸載前後的數量：這台設備上掛了幾個、耗材的庫存與 LAB 各剩多少。
    * 變更前取畫面上讀到的那一筆（picked／row），變更後依這次移動的數量算出。
@@ -69,21 +67,23 @@ const MountedConsumablesSection = ({ device, onChanged, labelStyle, inputStyle }
       await logUpdate('DEVICE', sn || assetId, sn, summary, fullDetails);
       await load();
       if (onChanged) onChanged();
+      return true;
     } catch (e) {
       alert(`${e.message}\n\n所有變更已退回，數量維持原樣。`);
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
-  const handleMount = async () => {
-    const qty = parseInt(pick.qty, 10);
+  const handleMount = async (picked, qtyInput) => {
+    const qty = parseInt(qtyInput, 10);
     if (!picked) return alert('請先選擇要掛載的耗材');
     if (!(qty > 0)) return alert('請輸入大於 0 的數量');
     if (qty > Number(picked.stock_qty || 0)) return alert(`庫存不足：目前庫存 ${picked.stock_qty || 0}，要掛載 ${qty}`);
     const label = mountedLabel(picked);
     if (!window.confirm(`確定要把 ${label} × ${qty} 掛載到設備 [${sn}] 嗎？\n\n會從庫存移到 LAB。之後出貨／借出這台設備時，會一併帶入並從 LAB 扣除。`)) return;
-    await run([
+    const done = await run([
       { queryName: 'mountConsumableStock', params: [qty, picked.id], expectRows: 1, errorMessage: `${label} 庫存不足，無法掛載。` },
       { queryName: 'insertLabAssignment', params: [picked.id, assetId, qty, `掛載到設備 ${sn}`], expectRows: 1, errorMessage: '記錄掛載失敗。' },
     ], `設備 [${sn}] 掛載耗材 ${label} × ${qty}（Stock ➔ LAB）`,
@@ -98,7 +98,8 @@ const MountedConsumablesSection = ({ device, onChanged, labelStyle, inputStyle }
         mounted: before.mounted + qty, stock_qty: before.stock_qty - qty, lab_qty: before.lab_qty + qty,
       });
     })());
-    setPick({ itemId: '', qty: 1 });
+    // 沒成功就留著視窗，選的東西還在，改數量就能再試
+    if (done) setShowMount(false);
   };
 
   const handleUnmount = async (row) => {
@@ -177,34 +178,26 @@ const MountedConsumablesSection = ({ device, onChanged, labelStyle, inputStyle }
       )}
 
       {canMount ? (
-        <div style={{ display: 'flex', gap: '6px', alignItems: 'flex-start' }}>
-          <ConsumablePicker
-            label="要掛載的耗材"
-            consumables={consumables}
-            value={pick.itemId}
-            onChange={(itemId) => setPick({ ...pick, itemId })}
-            disabled={busy}
-            style={small}
-          />
-          <input
-            type="number"
-            min={1}
-            value={pick.qty}
-            onChange={(e) => setPick({ ...pick, qty: e.target.value })}
-            aria-label="掛載數量"
-            style={{ ...small, width: '80px' }}
-          />
-          <button
-            type="button"
-            onClick={handleMount}
-            disabled={busy || !pick.itemId}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '6px 12px', borderRadius: '6px', border: 'none', backgroundColor: busy || !pick.itemId ? 'var(--border-color)' : '#7c3aed', color: '#fff', fontSize: '12px', fontWeight: 800, cursor: busy || !pick.itemId ? 'not-allowed' : 'pointer', whiteSpace: 'nowrap' }}
-          >
-            <Plus size={13} /> 掛載
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setShowMount(true)}
+          disabled={busy || !!error}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '7px 14px', borderRadius: '8px', border: 'none', backgroundColor: busy || error ? 'var(--border-color)' : '#7c3aed', color: '#fff', fontSize: '13px', fontWeight: 800, cursor: busy || error ? 'not-allowed' : 'pointer' }}
+        >
+          <Plus size={14} /> 新增掛載耗材
+        </button>
       ) : (
         <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>設備不在庫（目前狀態：{device?.status || '未知'}），不能再掛載耗材。</div>
+      )}
+
+      {showMount && canMount && (
+        <MountConsumableModal
+          deviceSn={sn}
+          consumables={consumables}
+          busy={busy}
+          onMount={handleMount}
+          onClose={() => setShowMount(false)}
+        />
       )}
     </div>
   );

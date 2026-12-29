@@ -194,13 +194,25 @@ describe('設備上掛載與卸載', () => {
     await waitFor(() => expect(called('mountConsumableStock')[0]?.params).toEqual([3, 302]));
     expect(called('insertLabAssignment')[0].params.slice(0, 3)).toEqual([302, 55, 3]);
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    // 掛好就關掉視窗
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('數量超過庫存就擋下來，視窗留著可以改數量再試', async () => {
+    render(<MountedConsumablesSection device={device} />);
+    const dialog = await pickConsumable('SFP', /SFP\+ LR/);
+    await userEvent.clear(within(dialog).getByLabelText('掛載數量'));
+    await userEvent.type(within(dialog).getByLabelText('掛載數量'), '11');
+    await userEvent.click(within(dialog).getByRole('button', { name: '掛載' }));
+    expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('庫存不足'));
+    expect(called('mountConsumableStock')).toHaveLength(0);
+    expect(within(dialog).getByTestId('mount-picked')).toHaveTextContent('SFP+ LR');
   });
 
   it('沒有庫存的耗材不能選', async () => {
     render(<MountedConsumablesSection device={device} />);
-    await userEvent.click(await screen.findByRole('button', { name: /^要掛載的耗材/ }));
-    await userEvent.click(await screen.findByRole('button', { name: '類型 未分類' }));
-    expect(screen.getByRole('button', { name: /缺貨品/ })).toBeDisabled();
+    const dialog = await pickConsumable('未分類');
+    expect(within(dialog).getByRole('button', { name: /缺貨品/ })).toBeDisabled();
   });
 
   it('卸載：從 LAB 移回庫存並從設備上扣掉', async () => {
@@ -217,7 +229,7 @@ describe('設備上掛載與卸載', () => {
   it('設備不在庫時不能再掛載', async () => {
     render(<MountedConsumablesSection device={{ ...device, status: 'SHIPPED' }} />);
     expect(await screen.findByText(/設備不在庫/)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/^要掛載的耗材/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '新增掛載耗材' })).not.toBeInTheDocument();
   });
 });
 
