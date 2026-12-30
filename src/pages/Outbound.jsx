@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { ClipboardList, Search, Plus, Trash2, Send, Calendar, MapPin, User, UserCheck, Package, Cpu, ChevronRight, AlertCircle, Loader2, Truck, FolderGit2, Sparkles, ListChecks } from 'lucide-react';
+import { ClipboardList, Search, Plus, Trash2, Send, Calendar, MapPin, User, UserCheck, Package, Cpu, ChevronRight, AlertCircle, Loader2, Truck, FolderGit2, Sparkles, ListChecks, GripVertical, ArrowUp, ArrowDown } from 'lucide-react';
 import { RoleContext } from '../context/RoleContext';
 import { useNavigate } from 'react-router-dom';
 import { logCreate, logUpdate, logFieldChanges, diffFields, describeChanges } from '../utils/auditLogger';
@@ -8,7 +8,7 @@ import { toReceiptItems } from '../utils/deliveryReceiptItems';
 import { mountedLabel } from '../utils/mountedConsumables';
 import AssetPickerModal from '../components/AssetPickerModal';
 import { toLocalYmd } from '../utils/lentReturnDate';
-import { sortOutboundItems } from '../utils/outboundItemOrder';
+import { sortOutboundItems, moveOutboundItem, categoryRank, diffItemOrder } from '../utils/outboundItemOrder';
 import './Outbound.css';
 
 /**
@@ -124,6 +124,9 @@ const Outbound =({ isSplitMode = false, isModalMode = false, onClose = null, edi
   const [dnNo, setDnNo] = useState(editingDn?.request_no || '');
   // 編輯模式：載入時的原始明細，存檔時比對出新增、移除與改過的列（事件紀錄用）
   const [originalItems, setOriginalItems] = useState([]);
+  // 拖曳調整順序：正在拖的品項、目前停在哪一個品項上
+  const [dragId, setDragId] = useState(null);
+  const [dragOverId, setDragOverId] = useState(null);
 
   // 下拉選單資料
   const [customers, setCustomers] = useState([]);
@@ -679,7 +682,8 @@ const Outbound =({ isSplitMode = false, isModalMode = false, onClose = null, edi
             outboundItems.map((i) => ({ ...i, location: i.location || header.location })),
             LINE_FIELDS
           );
-          const changes = [...headerChanges, ...lineDiff.changes];
+          const orderChange = diffItemOrder(originalItems, outboundItems, lineDesc);
+          const changes = [...headerChanges, ...lineDiff.changes, ...(orderChange ? [orderChange] : [])];
           logUpdate(
             'OUTBOUND',
             requestId,
@@ -755,6 +759,13 @@ const Outbound =({ isSplitMode = false, isModalMode = false, onClose = null, edi
 
     return tokens.every(token => combined.includes(token));
   };
+
+  // 畫面上的順序：設備固定在最上面，其次硬體，最後耗材；同類別內可以調整
+  const orderedItems = sortOutboundItems(outboundItems);
+  const draggedIdx = orderedItems.findIndex((i) => i.tempId === dragId);
+  const sameCategory = (a, b) => !!a && !!b && categoryRank(a) === categoryRank(b);
+  const moveItem = (tempId, targetTempId) => setOutboundItems((prev) => moveOutboundItem(prev, tempId, targetTempId));
+  const endDrag = () => { setDragId(null); setDragOverId(null); };
 
   /** 已在出貨單上的序號（含隨設備一起出的搭載硬體），勾選視窗裡不能再選 */
   const sheetSns = new Set(outboundItems.flatMap((i) => [i.sn, ...(i.components || []).map((c) => c.sn)])
@@ -1220,10 +1231,38 @@ const Outbound =({ isSplitMode = false, isModalMode = false, onClose = null, edi
                   <span>請從左側掃描/輸入設備與硬體序號，或點選耗材加入。</span>
                 </div>
               ) : (
-                // 設備固定在最上面，其次硬體，最後耗材
-                sortOutboundItems(outboundItems).map((item, idx) => (
-                  <div key={item.tempId || idx} className="outbound-item-row">
+                orderedItems.map((item, idx) => {
+                  const name = lineDesc(item);
+                  const prevItem = sameCategory(orderedItems[idx - 1], item) ? orderedItems[idx - 1] : null;
+                  const nextItem = sameCategory(orderedItems[idx + 1], item) ? orderedItems[idx + 1] : null;
+                  const canDrop = dragId !== null && dragId !== item.tempId && sameCategory(orderedItems[draggedIdx], item);
+                  const dropClass = canDrop && dragOverId === item.tempId ? (draggedIdx < idx ? ' drop-after' : ' drop-before') : '';
+                  return (
+                  <div
+                    key={item.tempId || idx}
+                    className={`outbound-item-row${dragId === item.tempId ? ' dragging' : ''}${dropClass}`}
+                    onDragOver={(e) => { if (canDrop) { e.preventDefault(); setDragOverId(item.tempId); } }}
+                    onDrop={(e) => { if (canDrop) { e.preventDefault(); moveItem(dragId, item.tempId); endDrag(); } }}
+                  >
                     <div className="item-row-left">
+                      {(prevItem || nextItem) && (
+                        // 只有把手可以拖，數量、地點欄位才能照常選取文字
+                        <span
+                          className="item-drag-handle"
+                          draggable
+                          title="拖曳調整順序（同類別內）"
+                          data-testid={`drag-${item.tempId}`}
+                          onDragStart={(e) => {
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', String(item.tempId));
+                            e.dataTransfer.setDragImage?.(e.currentTarget.closest('.outbound-item-row'), 16, 16);
+                            setDragId(item.tempId);
+                          }}
+                          onDragEnd={endDrag}
+                        >
+                          <GripVertical size={16} />
+                        </span>
+                      )}
                       <span className={`cat-pill cat-${item.category_name === '設備' ? 'device' : (item.category_name === '硬體' ? 'hw' : 'csm')}`}>
                         {item.category_name || '耗材'}
                       </span>
@@ -1269,6 +1308,12 @@ const Outbound =({ isSplitMode = false, isModalMode = false, onClose = null, edi
                     )}
 
                     <div className="item-row-right">
+                      {(prevItem || nextItem) && (
+                        <div className="item-move-btns">
+                          <button type="button" title="上移" aria-label={`上移 ${name}`} disabled={!prevItem} onClick={() => moveItem(item.tempId, prevItem.tempId)}><ArrowUp size={14} /></button>
+                          <button type="button" title="下移" aria-label={`下移 ${name}`} disabled={!nextItem} onClick={() => moveItem(item.tempId, nextItem.tempId)}><ArrowDown size={14} /></button>
+                        </div>
+                      )}
                       {item.isSerialized ? (
                         <span className="qty-tag">1 台/件</span>
                       ) : (
@@ -1296,7 +1341,8 @@ const Outbound =({ isSplitMode = false, isModalMode = false, onClose = null, edi
                       </button>
                     </div>
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
 

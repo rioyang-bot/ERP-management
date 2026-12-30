@@ -481,6 +481,42 @@
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.07);
 }
 
+/* 拖曳調整順序：把手、拖曳中、放下的位置 */
+.item-drag-handle {
+  display: inline-flex;
+  padding: 2px 0;
+  margin-left: -6px;
+  color: var(--text-muted, #64748b);
+  cursor: grab;
+}
+
+.item-drag-handle:active { cursor: grabbing; }
+.outbound-item-row.dragging { opacity: 0.45; }
+.outbound-item-row.drop-before { box-shadow: 0 -4px 0 -1px var(--primary-color, #2563eb); }
+.outbound-item-row.drop-after { box-shadow: 0 4px 0 -1px var(--primary-color, #2563eb); }
+
+.item-move-btns {
+  display: flex;
+  gap: 4px;
+  margin-right: auto;
+}
+
+.item-move-btns button {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 6px;
+  background: var(--bg-surface, #ffffff);
+  color: var(--text-main, #0f172a);
+  cursor: pointer;
+}
+
+.item-move-btns button:hover:not(:disabled) { border-color: var(--primary-color, #2563eb); color: var(--primary-color, #2563eb); }
+.item-move-btns button:disabled { opacity: 0.35; cursor: not-allowed; }
+
 .item-row-left {
   display: flex;
   align-items: flex-start;
