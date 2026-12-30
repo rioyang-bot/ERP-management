@@ -21,14 +21,15 @@
 /* Layout */
 .dn-content-layout {
   display: grid;
-  grid-template-columns: 5fr 5fr;
+  /* minmax(0, …)：欄位可以縮到比內容窄，長的客戶選項才不會把右邊的品項清單擠出畫面 */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
 
 @media (max-width: 1200px) {
   .dn-content-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -76,7 +77,7 @@
 .dn-form-grid {
   padding: 18px;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 14px;
 }
 
@@ -638,6 +639,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-wrap: wrap;
   justify-content: flex-end;
   padding-top: 8px;
   border-top: 1px solid var(--border-color, #e2e8f0);
@@ -704,7 +706,9 @@
   background: var(--input-bg, #ffffff);
   color: var(--input-text, #0f172a);
   font-size: 0.82rem;
-  width: 140px;
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 320px;
   outline: none;
   transition: all 0.2s ease;
 }

@@ -1142,7 +1142,7 @@ const Outbound =({ isSplitMode = false, isModalMode = false, onClose = null, edi
             </div>
             
             {/* 耗材篩選列 */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', padding: '0 18px 12px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px', padding: '0 18px 12px' }}>
               <select 
                 value={csmFilterBrand} 
                 onChange={e => { setCsmFilterBrand(e.target.value); setCsmFilterType(''); setCsmFilterModel(''); }}

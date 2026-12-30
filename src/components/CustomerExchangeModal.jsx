@@ -431,7 +431,7 @@ const CustomerExchangeModal = ({ isOpen, onClose, onSuccess }) => {
                     <DirIcon size={14} /> 加入{DIRS[dir].title}
                   </span>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', padding: '12px 18px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px', padding: '12px 18px' }}>
                   <select value={csmBrand} onChange={(e) => { setCsmBrand(e.target.value); setCsmType(''); setCsmModel(''); }} style={filterSelect} aria-label="耗材廠牌">
                     <option value="">廠牌 (未選擇)</option>
                     {csmBrands.map((b) => <option key={b} value={b}>{b}</option>)}
